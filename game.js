@@ -1,4 +1,4 @@
-/* Glyph Guard — original tower defense. All code, art and sound are generated procedurally. */
+/* Glyphkeep — original tower defense. All code, art and sound are generated procedurally. */
 (() => {
   'use strict';
 
@@ -632,8 +632,8 @@
     ctx.fillStyle = 'rgba(10,20,14,0.55)'; ctx.fillRect(0, 0, W, H);
     const s = Math.min(W / 7, H / 8);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; font(s * 1.05, 900);
-    ctx.fillStyle = '#1d6c88'; ctx.fillText('GLYPH', W / 2 + 4, H * 0.14 + 5); ctx.fillStyle = '#9a6a12'; ctx.fillText('GUARD', W / 2 + 4, H * 0.14 + s + 5);
-    ctx.fillStyle = '#7be0ff'; ctx.fillText('GLYPH', W / 2, H * 0.14); ctx.fillStyle = '#ffd25a'; ctx.fillText('GUARD', W / 2, H * 0.14 + s);
+    ctx.fillStyle = '#1d6c88'; ctx.fillText('GLYPH', W / 2 + 4, H * 0.14 + 5); ctx.fillStyle = '#9a6a12'; ctx.fillText('KEEP', W / 2 + 4, H * 0.14 + s + 5);
+    ctx.fillStyle = '#7be0ff'; ctx.fillText('GLYPH', W / 2, H * 0.14); ctx.fillStyle = '#ffd25a'; ctx.fillText('KEEP', W / 2, H * 0.14 + s);
     font(Math.max(13, s * 0.22), 700); ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillText('Build rune towers. Overcharge them. Hold the crystal!', W / 2, H * 0.14 + s * 1.75);
     // map cards
     const portrait = H > W;
