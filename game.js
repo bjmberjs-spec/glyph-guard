@@ -77,6 +77,28 @@
     },
     apply() { if (this.master) this.master.gain.value = (this.muted || Platform.sdkMute || Platform.adMute) ? 0 : 0.4; },
     toggle() { this.muted = !this.muted; store.set('muted', this.muted); this.apply(); },
+    cycle() { // all on -> music off -> all off -> all on
+      if (!this.muted && this.musicOn) { this.musicOn = false; note('Music off'); }
+      else if (!this.muted) { this.toggle(); note('Sound off'); }
+      else { this.toggle(); this.musicOn = true; note('Sound + music on'); }
+      store.set('music', this.musicOn);
+    },
+    musicOn: store.get('music', true), mNext: 0, mStep: 0,
+    note(f, t0, d, type, v) { const o = this.ctx.createOscillator(), gn = this.ctx.createGain(); o.type = type; o.frequency.value = f; gn.gain.setValueAtTime(0.0001, t0); gn.gain.exponentialRampToValueAtTime(v, t0 + 0.02); gn.gain.exponentialRampToValueAtTime(0.0001, t0 + d); o.connect(gn); gn.connect(this.master); o.start(t0); o.stop(t0 + d + 0.02); },
+    music(mode) { // gentle adventure loop (minor-pentatonic), a bit faster in battle
+      if (!this.ctx || !this.musicOn || !mode || this.ctx.state !== 'running') { this.mNext = 0; return; }
+      const now = this.ctx.currentTime, spb = mode === 'play' ? 0.19 : 0.26;
+      if (this.mNext < now) this.mNext = now + 0.05;
+      const P = [220, 262, 294, 330, 392, 440, 523, 587], ROOT = [110, 87, 98, 82];
+      const MEL = [4, -1, 3, 4, 5, -1, 4, 2, 3, -1, 2, 0, 1, -1, -1, -1, 4, -1, 5, 6, 7, -1, 6, 5, 4, -1, 3, 2, 3, -1, -1, -1];
+      while (this.mNext < now + 0.25) {
+        const st = this.mStep % 32, bar = Math.floor(this.mStep / 8) % 4, m = MEL[st];
+        if (m >= 0) this.note(P[m], this.mNext, spb * 1.5, 'triangle', 0.04);
+        if (st % 4 === 0) this.note(ROOT[bar], this.mNext, spb * 3.5, 'sine', 0.08);
+        if (mode === 'play' && st % 4 === 2) this.note(ROOT[bar] * 2, this.mNext, spb * 0.6, 'square', 0.015);
+        this.mNext += spb; this.mStep++;
+      }
+    },
     gate(k, ms) { const n = performance.now(); if (this.last[k] && n - this.last[k] < ms) return false; this.last[k] = n; return true; },
     tone(f, d, type = 'sine', v = 0.2, slide = 0, delay = 0) {
       if (!this.ctx) return;
@@ -792,7 +814,7 @@
     ctx.fillStyle = '#fff'; ctx.fillText('Lv ' + G.mi + '  Wave ' + G.wave + '/' + G.m.WV, x, h / 2);
     const bs = h * 0.78, y0 = (h - bs) / 2;
     iconBtn('pause', W - bs - 8, y0, bs, () => setMode('pause'));
-    iconBtn('sound', W - bs * 2 - 14, y0, bs, () => Sound.toggle());
+    iconBtn('sound', W - bs * 2 - 14, y0, bs, () => Sound.cycle());
     iconBtn('fast', W - bs * 3 - 20, y0, bs, () => { G.speed = G.speed === 1 ? 2 : 1; }, G.speed === 2);
   }
 
@@ -903,7 +925,7 @@
       else { font(cell * 0.3, 800); ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.fillText('🔒', x + cell / 2, y + cell * 0.45); }
     }
     const y0 = 0, ch = 0;
-    const bs = Math.max(36, U * 7); iconBtn('sound', W - bs - 10, 10, bs, () => Sound.toggle());
+    const bs = Math.max(36, U * 7); iconBtn('sound', W - bs - 10, 10, bs, () => Sound.cycle());
     // gems + workshop + daily gift
     const gh = Math.max(36, U * 7); rr(10, 10, gh * 2.6, gh, gh / 2); ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fill(); gemIcon(10 + gh * 0.5, 10 + gh / 2, gh * 0.3);
     font(gh * 0.45, 900); ctx.fillStyle = '#bff2ff'; ctx.textAlign = 'left'; ctx.fillText(String(prog.gems), 10 + gh * 0.95, 10 + gh / 2 + 1);
@@ -1065,9 +1087,10 @@
       if (toast) { toast.t -= dt; if (toast.t <= 0) toast = null; }
     }
     render();
+    Sound.music(Ads.busy ? null : mode === 'play' ? 'play' : mode === 'pause' || mode === 'end' ? null : 'menu');
     requestAnimationFrame(frame);
   }
   requestAnimationFrame((t) => { tPrev = t; frame(t); Platform.loadingStop(); });
 
-  window.__gg = { prog, WS, wsLv, setMode, Ads, TT, ALLT, goLevel, bestTeam, cardLv, get trialT() { return trialT; }, get mode() { return mode; }, get G() { return G; }, startMap, nextWave, build, upgrade, overcharge, enemies, prog, select: (x, y) => { sel = { kind: 'tile', x, y }; }, selT: (t) => { sel = { kind: 'tower', t }; }, canBuild };
+  window.__gg = { layout: () => L, prog, WS, wsLv, setMode, Ads, TT, ALLT, goLevel, bestTeam, cardLv, get trialT() { return trialT; }, get mode() { return mode; }, get G() { return G; }, startMap, nextWave, build, upgrade, overcharge, enemies, prog, select: (x, y) => { sel = { kind: 'tile', x, y }; }, selT: (t) => { sel = { kind: 'tower', t }; }, canBuild };
 })();
