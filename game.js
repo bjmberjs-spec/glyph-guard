@@ -226,8 +226,35 @@
     brute: { hp: 120, spd: 0.7, armor: 5, gold: 10, col: '#b0a3c6', r: 0.33 },
     swarm: { hp: 11, spd: 1.35, armor: 0, gold: 1, col: '#ff8fb3', r: 0.15 },
     ghost: { hp: 46, spd: 1.2, armor: 0, gold: 6, col: '#c3f5ff', r: 0.23, slowImmune: true },
-    boss: { hp: 900, spd: 0.55, armor: 8, gold: 80, col: '#ff4d6d', r: 0.45 }
+    boss: { hp: 900, spd: 0.55, armor: 8, gold: 80, col: '#ff4d6d', r: 0.45 },
+    shield:   { hp: 60,  spd: 0.95, armor: 2, gold: 6,  col: '#9ab0d8', r: 0.25, shield: 0.6, name: 'Shield Knight', tip: 'A bubble shield blocks the first hits' },
+    splitter: { hp: 50,  spd: 1.0,  armor: 0, gold: 5,  col: '#ff9a5a', r: 0.25, split: 2, name: 'Splitter', tip: 'Pops into 2 tiny imps' },
+    imp:      { hp: 14,  spd: 1.6,  armor: 0, gold: 1,  col: '#ffc89a', r: 0.15 },
+    flyer:    { hp: 40,  spd: 1.3,  armor: 0, gold: 5,  col: '#c8a0ff', r: 0.22, fly: true, name: 'Flutter', tip: 'Flies: no slow, no push, no traps' },
+    healer:   { hp: 70,  spd: 0.9,  armor: 1, gold: 8,  col: '#7ae0a0', r: 0.24, heal: true, name: 'Medic Blob', tip: 'Heals friends nearby: hit it first!' },
+    sprinter: { hp: 45,  spd: 1.2,  armor: 0, gold: 5,  col: '#ffe04a', r: 0.2, dash: true, name: 'Zoomer', tip: 'Dashes forward when hit' },
+    tank:     { hp: 320, spd: 0.5,  armor: 9, gold: 18, col: '#8a8a9a', r: 0.36, name: 'Iron Turtle', tip: 'Very thick armor: use beams, poison, sniper' },
+    phantom:  { hp: 60,  spd: 1.1,  armor: 0, gold: 7,  col: '#e8e8ff', r: 0.23, blink: true, slowImmune: true, name: 'Phantom', tip: 'Turns invisible for a moment' }
   };
+  function extraGroups(wi, eff, n) {
+    const g = [], add = (type, count, gap) => g.push({ type, count: Math.max(1, Math.round(count)), gap });
+    if (wi >= 1 && eff >= 3 && n % 2 === 1) add('shield', 1 + eff / 5, 1.1);
+    if (wi >= 1 && eff >= 5 && n % 3 === 2) add('splitter', 1 + eff / 6, 1.2);
+    if (wi >= 2 && eff >= 4 && n % 2 === 0) add('flyer', 2 + eff / 5, 0.8);
+    if (wi >= 2 && eff >= 6 && n % 3 === 0) add('healer', 1 + eff / 10, 2.0);
+    if (wi >= 3 && eff >= 4 && n % 2 === 1) add('sprinter', 2 + eff / 5, 0.7);
+    if (wi >= 4 && eff >= 5 && n % 3 === 1) add('tank', 1 + eff / 10, 3.0);
+    if (wi >= 5 && eff >= 4 && n % 2 === 0) add('phantom', 2 + eff / 5, 0.9);
+    return g;
+  }
+  const BOSSES = [
+    { name: 'King Blob', tip: 'The big boss! Overcharge your towers' },
+    { name: 'Canyon Golem', tip: 'Stomps and makes nearby towers wait' },
+    { name: 'Ruin Lich', tip: 'Calls little helpers every few seconds' },
+    { name: 'Frost Wyrm', tip: 'Cannot be slowed and heals itself' },
+    { name: 'Marsh Hydra', tip: 'Splits into two smaller hydras' },
+    { name: 'Sky Titan', tip: 'Gets a shining shield again and again' }
+  ];
   function waveDef(n) { // n: 1..20
     const g = [];
     const add = (type, count, gap) => g.push({ type, count, gap });
@@ -329,7 +356,7 @@
     const M = G.m, lastBoss = M.boss && G.wave === M.WV;
     let eff = Math.max(1, Math.round(G.wave * M.F / M.WV)); if (eff % 10 === 0 && !lastBoss) eff--;
     G.eff = lastBoss ? Math.round(M.F) : eff;
-    let def = waveDef(eff);
+    let def = waveDef(eff).concat(extraGroups(M.wi, eff, G.wave));
     if (lastBoss) { def = []; def.push({ type: 'boss', count: M.L === LV_MAX ? 3 : M.L >= 60 ? 2 : 1, gap: 5 }); def.push({ type: 'walker', count: 8 + Math.floor(M.L / 6), gap: 0.6 }); if (M.L >= 30) def.push({ type: 'runner', count: 6, gap: 0.5 }); }
     def.forEach(gr => { for (let i = 0; i < gr.count; i++) G.spawning.push({ type: gr.type, t: gr.gap }); });
     G.spawnT = 0.3;
@@ -341,7 +368,13 @@
 
   function spawn(type) {
     const d = ET[type], ew = G.eff || G.wave, sc = (1 + (ew - 1) * 0.2 + Math.pow(ew / 10, 2) * 0.6) * G.m.hp;
-    enemies.push({ type, d, dist: -0.3 - Math.random() * 0.2, hp: d.hp * sc, max: d.hp * sc, slow: 0, slowT: 0, x: 0, y: 0, off: rnd(-0.12, 0.12), flash: 0, wob: rnd(0, TAU), dead: false });
+    const e = { type, d, dist: -0.3 - Math.random() * 0.2, hp: d.hp * sc, max: d.hp * sc, slow: 0, slowT: 0, x: 0, y: 0, off: rnd(-0.12, 0.12), flash: 0, wob: rnd(0, TAU), dead: false, sh: d.shield ? d.hp * sc * d.shield : 0, bk: type === 'boss' ? G.wi : -1, bt: 3, vis: 1 };
+    if (type === 'boss' && G.wi === 3) e.d = Object.assign({}, d, { slowImmune: true });
+    enemies.push(e);
+    const key = type === 'boss' ? 'boss' + G.wi : type;
+    if (!prog.seen) prog.seen = {};
+    if (!prog.seen[key] && (type === 'boss' ? true : d.name)) { prog.seen[key] = 1; saveProg(); const B = type === 'boss' ? BOSSES[G.wi] : d; G.tipT = 4; G.tip = (type === 'boss' ? '☠ ' : 'New: ') + B.name + ' — ' + B.tip; }
+    return e;
   }
 
   // ---------- Simulation ----------
@@ -357,8 +390,13 @@
       e.slowT -= dt; if (e.slowT <= 0) e.slow = 0;
       e.flash -= dt; e.wob += dt * 8;
       if (e.poisonT > 0) { e.poisonT -= dt; hit(e, e.poison * dt, true, null); if (e.dead) continue; }
+      if (e.d.fly) { e.slow = 0; e.stun = 0; }
+      if (e.d.blink) { e.bt -= dt; if (e.bt <= 0) { e.vis = e.vis ? 0 : 1; e.bt = e.vis ? 3 : 1; } }
+      if (e.d.heal) { e.bt -= dt; if (e.bt <= 0) { e.bt = 2; for (const o of enemies) if (!o.dead && o !== e && (o.x - e.x) ** 2 + (o.y - e.y) ** 2 < 2.2) { o.hp = Math.min(o.max, o.hp + o.max * 0.12); } ring(e.x, e.y, 1.4, '#7ae0a0'); } }
+      if (e.dashT > 0) e.dashT -= dt;
+      if (e.bk >= 1) bossTrick(e, dt);
       if (e.stun > 0) e.stun -= dt; else
-      e.dist += e.d.spd * (1 - e.slow) * dt;
+      e.dist += e.d.spd * (1 - e.slow) * (e.dashT > 0 ? 2.2 : 1) * dt;
       const p = posAt(G.path, e.dist); e.x = p[0] + e.off; e.y = p[1] + e.off;
       if (e.dist >= G.path.len) {
         e.dead = true; e.leaked = true;
@@ -375,7 +413,7 @@
       const range = trange(t), cx = t.x + 0.5, cy = t.y + 0.5;
       const inR = (e) => { const dx = e.x - cx, dy = e.y - cy; return dx * dx + dy * dy <= range * range; };
       let target = null, best = -1;
-      for (const e of enemies) { if (e.dead || e.dist < 0) continue; if (inR(e) && e.dist > best) { best = e.dist; target = e; } }
+      for (const e of enemies) { if (e.dead || e.dist < 0 || (e.d.blink && !e.vis)) continue; if (inR(e) && e.dist > best) { best = e.dist; target = e; } }
       if (d.kind === 'beam') {
         if (target && target === t.tgt) t.ramp = Math.min(d.rampMax || 3, t.ramp + dt * 1.2); else { t.ramp = 1; t.tgt = target; }
         if (target) { hit(target, d.dmg * m * t.ramp * dt * over * (d.bossX && target.type === 'boss' ? d.bossX : 1), true, t); Sound.beam(); }
@@ -387,7 +425,7 @@
           for (const e of enemies) {
             if (e.dead || e.dist < 0 || !inR(e)) continue; any = true;
             if (d.slow && !e.d.slowImmune) { e.slow = Math.max(e.slow, d.slow + (t.lv - 1) * 0.08); e.slowT = 1.6; }
-            if (d.push) e.dist = Math.max(0, e.dist - d.push * (e.type === 'boss' ? 0.3 : 1) * (1 + (t.lv - 1) * 0.2));
+            if (d.push && !e.d.fly) e.dist = Math.max(0, e.dist - d.push * (e.type === 'boss' ? 0.3 : 1) * (1 + (t.lv - 1) * 0.2));
             if (d.stun && e.type !== 'boss') e.stun = d.stun * (1 + (t.lv - 1) * 0.15);
             if (d.poison) { e.poison = Math.max(e.poison || 0, d.poison * m); e.poisonT = 3; }
             hit(e, d.dmg * m, false, t);
@@ -401,7 +439,7 @@
       if (target && t.cd <= 0) {
         t.cd = d.rate; t.anim = 1;
         let tg = [target];
-        if (d.multi) { tg = enemies.filter(e => !e.dead && e.dist >= 0 && inR(e)).sort((a, b) => b.dist - a.dist).slice(0, d.multi); }
+        if (d.multi) { tg = enemies.filter(e => !e.dead && e.dist >= 0 && !(e.d.blink && !e.vis) && inR(e)).sort((a, b) => b.dist - a.dist).slice(0, d.multi); }
         for (const e of tg) shots.push({ type: t.type, x: cx + Math.cos(t.ang) * 0.3, y: cy + Math.sin(t.ang) * 0.3, tgt: e, tx: e.x, ty: e.y, sp: d.splash > 1 ? 4.5 : t.type === 'cannon' ? 5.5 : 9, dmg: d.dmg * m, splash: d.splash ? d.splash * (1 + (t.lv - 1) * 0.15) : 0, src: t, d });
         d.splash ? Sound.cannon() : Sound.bolt();
       }
@@ -440,8 +478,19 @@
     }
   }
 
+  function bossTrick(e, dt) {
+    e.bt -= dt; if (e.bt > 0) return;
+    if (e.bk === 1) { e.bt = 6; for (const t of G.towers) if ((t.x + 0.5 - e.x) ** 2 + (t.y + 0.5 - e.y) ** 2 < 4) t.cd = Math.max(t.cd, 1.2); ring(e.x, e.y, 2, '#c8a07a'); Sound.cannon(); }
+    else if (e.bk === 2) { e.bt = 6; for (let k = 0; k < 3; k++) { const m = spawn('walker'); m.dist = Math.max(0, e.dist - 0.3 - k * 0.3); m.hp = m.max = m.max * 0.6; } ring(e.x, e.y, 1, '#c8a0ff'); }
+    else if (e.bk === 3) { e.bt = 1; e.hp = Math.min(e.max, e.hp + e.max * 0.008); }
+    else if (e.bk === 5) { e.bt = 8; e.sh = e.max * 0.15; ring(e.x, e.y, 0.8, '#fff3a0'); }
+    else e.bt = 99;
+  }
   function hit(e, dmg, pierce, src) {
     if (e.dead) return;
+    if (e.d.blink && !e.vis && src) return;
+    if (e.sh > 0) { const ab = Math.min(e.sh, dmg); e.sh -= ab; dmg -= ab; e.flash = 0.05; if (dmg <= 0) return; }
+    if (e.d.dash && src && !(e.dashT > 0) && !e.dashCd) { e.dashT = 0.5; e.dashCd = true; }
     dmg *= 1 + 0.06 * wsLv('dmg');
     const a = pierce ? 0 : e.d.armor;
     const real = Math.max(dmg * 0.25, dmg - a * (dmg > 1 ? 1 : dmg));
@@ -450,7 +499,8 @@
       e.dead = true; G.kills++;
       const gold = Math.round(e.d.gold * (1 + 0.08 * wsLv('bounty'))); G.gold += gold;
       burst(e.x, e.y, e.d.col, e.type === 'boss' ? 40 : 9, e.type === 'boss' ? 4 : 2.2, 0.45);
-      if (e.type === 'boss') { Sound.win(); Platform.happytime(); }
+      if (e.type === 'boss') { Sound.win(); Platform.happytime(); if (e.bk === 4 && !e.child) for (let k = 0; k < 2; k++) { const c = spawn('boss'); c.child = true; c.bk = -1; c.dist = Math.max(0, e.dist - 0.2 - k * 0.4); c.max = c.hp = e.max * 0.3; } }
+      if (e.d.split) for (let k = 0; k < e.d.split; k++) { const c = spawn('imp'); c.dist = Math.max(0, e.dist - k * 0.25); c.max = c.hp = Math.max(c.hp, e.max * 0.3); }
       Sound.kill();
       const p = toScreen(e.x, e.y); floatText('+' + gold, p[0], p[1], '#ffd25a', 0.7);
     }
@@ -630,21 +680,28 @@
   function drawEnemy(e, T) {
     const [sx, sy] = toScreen(e.x, e.y), r = e.d.r * T, b = Math.sin(e.wob) * r * 0.08;
     ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(sx, sy + r * 0.8, r * 0.9, r * 0.3, 0, 0, TAU); ctx.fill();
-    ctx.globalAlpha = e.type === 'ghost' ? 0.75 : 1;
+    ctx.globalAlpha = e.type === 'ghost' ? 0.75 : e.d.blink && !e.vis ? 0.18 : 1;
+    if (e.d.fly) { const fl = Math.sin(e.wob * 2) * r * 0.5; ctx.fillStyle = 'rgba(255,255,255,0.75)'; for (const k of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sx + k * r * 1.05, sy - r * 0.2 + b - fl * 0.3, r * 0.7, r * 0.35 + Math.abs(fl) * 0.3, k * 0.5, 0, TAU); ctx.fill(); } }
     ctx.fillStyle = e.flash > 0 ? '#fff' : e.poisonT > 0 ? '#b8f07a' : e.slow > 0 ? '#a8e6ff' : e.d.col;
     ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = Math.max(1.2, r * 0.12);
     ctx.beginPath();
-    if (e.type === 'brute' || e.type === 'boss') { rr(sx - r, sy - r + b, r * 2, r * 1.9, r * 0.45); }
+    if (e.type === 'brute' || e.type === 'boss' || e.type === 'tank') { rr(sx - r, sy - r + b, r * 2, r * 1.9, r * 0.45); }
     else if (e.type === 'runner') { ctx.ellipse(sx, sy + b, r * 1.15, r * 0.85, 0, 0, TAU); }
     else if (e.type === 'ghost') { ctx.arc(sx, sy + b - r * 0.2, r, Math.PI, 0); ctx.lineTo(sx + r, sy + r * 0.8 + b); for (let i = 0; i < 4; i++) ctx.lineTo(sx + r - (i + 0.5) * r / 2, sy + r * (i % 2 ? 0.8 : 0.5) + b); ctx.lineTo(sx - r, sy + r * 0.8 + b); ctx.closePath(); }
     else ctx.arc(sx, sy + b, r, 0, TAU);
     ctx.fill(); ctx.stroke();
+    if (e.type === 'tank') { ctx.fillStyle = '#6a6a7a'; for (let k = -1; k <= 1; k++) { ctx.beginPath(); ctx.arc(sx + k * r * 0.55, sy - r * 0.55 + b, r * 0.25, 0, TAU); ctx.fill(); } }
+    if (e.d.heal) { ctx.fillStyle = '#fff'; ctx.fillRect(sx - r * 0.12, sy + r * 0.15 + b, r * 0.24, r * 0.6); ctx.fillRect(sx - r * 0.3, sy + r * 0.33 + b, r * 0.6, r * 0.24); }
+    if (e.d.split) { ctx.strokeStyle = 'rgba(120,40,0,0.5)'; ctx.lineWidth = Math.max(1, r * 0.1); ctx.beginPath(); ctx.moveTo(sx, sy - r + b); ctx.lineTo(sx, sy + r + b); ctx.stroke(); }
+    if (e.dashT > 0) { ctx.strokeStyle = 'rgba(255,240,120,0.8)'; ctx.lineWidth = 2; for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(sx - r * 1.3 - k * 4, sy - r * 0.4 + k * r * 0.4); ctx.lineTo(sx - r * 2.2 - k * 4, sy - r * 0.4 + k * r * 0.4); ctx.stroke(); } }
+    if (e.type === 'boss' && e.bk >= 1) { ctx.fillStyle = ['#ff4d6d', '#c8a07a', '#9a7aff', '#bff0ff', '#6ad08a', '#fff3a0'][e.bk]; ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.arc(sx, sy + b, r * 0.55, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
     if (e.type === 'boss') { ctx.fillStyle = '#ffd25a'; ctx.beginPath(); ctx.moveTo(sx - r * 0.7, sy - r + b); ctx.lineTo(sx - r * 0.5, sy - r * 1.5 + b); ctx.lineTo(sx - r * 0.2, sy - r * 1.05 + b); ctx.lineTo(sx, sy - r * 1.6 + b); ctx.lineTo(sx + r * 0.2, sy - r * 1.05 + b); ctx.lineTo(sx + r * 0.5, sy - r * 1.5 + b); ctx.lineTo(sx + r * 0.7, sy - r + b); ctx.closePath(); ctx.fill(); }
     ctx.globalAlpha = 1;
     // eyes
     ctx.fillStyle = '#fff'; const es = Math.max(1.5, r * 0.26);
     ctx.beginPath(); ctx.arc(sx - r * 0.32, sy - r * 0.15 + b, es, 0, TAU); ctx.arc(sx + r * 0.32, sy - r * 0.15 + b, es, 0, TAU); ctx.fill();
     ctx.fillStyle = '#1c1c28'; ctx.beginPath(); ctx.arc(sx - r * 0.28, sy - r * 0.12 + b, es * 0.5, 0, TAU); ctx.arc(sx + r * 0.36, sy - r * 0.12 + b, es * 0.5, 0, TAU); ctx.fill();
+    if (e.sh > 0) { ctx.strokeStyle = 'rgba(150,210,255,0.9)'; ctx.lineWidth = Math.max(2, r * 0.15); ctx.beginPath(); ctx.arc(sx, sy + b, r * 1.35, 0, TAU); ctx.stroke(); ctx.fillStyle = 'rgba(150,210,255,0.18)'; ctx.fill(); }
     if (e.hp < e.max) {
       const w = Math.max(r * 2, T * 0.5);
       ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(sx - w / 2, sy - r - T * 0.16, w, Math.max(3, T * 0.07));
@@ -902,7 +959,7 @@
     });
     return rows * (ch + gap);
   }
-  function enemyTypes(L) { const m = levelDef(L), set = new Set(); for (let n = 1; n <= m.WV; n++) { let eff = Math.max(1, Math.round(n * m.F / m.WV)); if (eff % 10 === 0) eff--; waveDef(eff).forEach(g => set.add(g.type)); } if (m.boss) set.add('boss'); return [...set]; }
+  function enemyTypes(L) { const m = levelDef(L), set = new Set(); for (let n = 1; n <= m.WV; n++) { let eff = Math.max(1, Math.round(n * m.F / m.WV)); if (eff % 10 === 0) eff--; waveDef(eff).concat(extraGroups(m.wi, eff, n)).forEach(g => set.add(g.type)); } if (m.boss) set.add('boss'); return [...set]; }
   function renderTeam() {
     renderMenu(); buttons = [];
     const w = Math.min(W - 16, 760), h = H - 16, { x, y } = overlay(w, h);
@@ -911,7 +968,7 @@
     const title = 'Level ' + pendingL + ': pick towers ' + tm.length + '/' + n; while (ctx.measureText(title).width > w - 110 && fz > 10) { fz *= 0.92; font(fz, 900); }
     ctx.fillText(title, W / 2, y + 24);
     button('✕', x + w - 46, y + 6, 38, 36, () => setMode('menu'), { col: '#4b5f53', dark: '#2a3a31', tc: '#fff', fs: 0.5 });
-    const et = enemyTypes(pendingL), names = { walker: 'Walkers', runner: 'Runners', brute: 'Armored', swarm: 'Swarms', ghost: 'Ghosts', boss: 'BOSS' };
+    const et = enemyTypes(pendingL), names = { walker: 'Walkers', runner: 'Runners', brute: 'Armored', swarm: 'Swarms', ghost: 'Ghosts', boss: 'BOSS: ' + BOSSES[worldOf(pendingL)].name, shield: 'Shield Knights', splitter: 'Splitters', flyer: 'Flutters', healer: 'Medics', sprinter: 'Zoomers', tank: 'Iron Turtles', phantom: 'Phantoms' };
     let f2 = 13; font(f2, 700); const mt = 'Monsters: ' + et.map(k => names[k] || k).join(' • '); while (ctx.measureText(mt).width > w - 20 && f2 > 8) { f2 *= 0.92; font(f2, 700); }
     ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.fillText(mt, W / 2, y + 50);
     const gh = cardGrid(x + 10, y + 66, w - 20, h - 66 - 110, (k) => {
@@ -962,6 +1019,8 @@
     for (const f of floats) { ctx.globalAlpha = Math.min(1, f.t / f.max * 2); font(Math.max(12, L.T * 0.3), 900); ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillText(f.text, f.x + 1, f.y + 1); ctx.fillStyle = f.col; ctx.fillText(f.text, f.x, f.y); }
     ctx.globalAlpha = 1;
     if (toast) { ctx.globalAlpha = Math.min(1, toast.t * 2); font(L.B * 0.09, 900); ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillText(toast.text, L.bx + L.B / 2 + 2, L.by + L.B * 0.3 + 2); ctx.fillStyle = toast.col; ctx.fillText(toast.text, L.bx + L.B / 2, L.by + L.B * 0.3); ctx.globalAlpha = 1; }
+    if (G.tipT > 0) { G.tipT -= 1 / 60; ctx.globalAlpha = Math.min(1, G.tipT); let fz = Math.max(13, L.B * 0.036); font(fz, 800); while (ctx.measureText(G.tip).width > L.B - 20 && fz > 9) { fz *= 0.92; font(fz, 800); } const tw = ctx.measureText(G.tip).width + 24;
+      rr(L.bx + (L.B - tw) / 2, L.by + L.T * 0.2, tw, L.T * 0.7, 10); ctx.fillStyle = 'rgba(40,10,30,0.8)'; ctx.fill(); ctx.fillStyle = '#ffe08a'; ctx.textAlign = 'center'; ctx.fillText(G.tip, L.bx + L.B / 2, L.by + L.T * 0.55); ctx.globalAlpha = 1; }
     if (G.hintT > 0 && G.wave === 0) {
       const txt = G.towers.length ? 'Press START WAVE when ready!' : 'Tap a glowing tile next to the path';
       font(Math.max(14, L.B * 0.042), 800); const tw = ctx.measureText(txt).width + 24;
