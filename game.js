@@ -40,6 +40,23 @@
   };
   Platform.init();
 
+  // ---------- Ads: every reward point in one config (shared module games/_shared/ads.js) ----------
+  const Ads = window.Ads || { rewarded: () => Promise.resolve(false), interstitial: () => Promise.resolve(), canShow: () => false, cooldownLeft: () => 0, configure() {}, busy: false };
+  Ads.configure({
+    noAdsFirstSec: 120, interstitialGapSec: 200,
+    placements: {
+      gems_x2:      { on: true, dailyLimit: 20 },                    // double the gems after a map
+      second_chance:{ on: true, dailyLimit: 15 },                    // +10 lives once per map after losing
+      bonus_gold:   { on: true, cooldownSec: 180, dailyLimit: 10 },  // +100 gold before the first wave
+      free_gems:    { on: true, cooldownSec: 300, dailyLimit: 12 },  // workshop: +25 gems
+      daily_x2:     { on: true, dailyLimit: 1 },                     // double the daily gift
+      between_levels: { on: true }                                   // interstitial only on NEXT / TRY AGAIN
+    }
+  });
+  Ads.onPause = () => { Platform.adMute = true; Sound.apply(); };
+  Ads.onResume = () => { Platform.adMute = false; Sound.apply(); };
+  Ads.onMessage = (m) => note(m);
+
   const store = {
     get(k, d) { try { const v = localStorage.getItem('glyphguard_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('glyphguard_' + k, JSON.stringify(v)); } catch (e) {} }
@@ -157,8 +174,24 @@
   }
 
   // ---------- Progress ----------
-  const prog = Object.assign({ stars: [], best: [] }, store.get('prog', {}));
+  const prog = Object.assign({ stars: [], best: [], gems: 0, ws: {}, daily: { day: '', claimed: false, doubled: false } }, store.get('prog', {}));
   const saveProg = () => store.set('prog', prog);
+  // ---------- Workshop: permanent upgrades bought with gems ----------
+  const WS = [
+    { id: 'gold',   name: 'Treasure Chest', d: 'Start gold {v}', v: (l) => '+' + 15 * l, max: 10, base: 30 },
+    { id: 'dmg',    name: 'Sharp Runes',    d: 'Tower damage {v}', v: (l) => '+' + 6 * l + '%', max: 10, base: 40 },
+    { id: 'walls',  name: 'Thick Walls',    d: 'Crystal lives {v}', v: (l) => String(20 + 2 * l), max: 5, base: 50 },
+    { id: 'cheap',  name: 'Bargain Stones', d: 'Tower price {v}', v: (l) => '-' + 3 * l + '%', max: 5, base: 60 },
+    { id: 'charge', name: 'Long Charge',    d: 'Overcharge time {v}', v: (l) => (4 + 0.5 * l) + ' s', max: 5, base: 45 },
+    { id: 'bounty', name: 'Monster Bounty', d: 'Monster gold {v}', v: (l) => '+' + 8 * l + '%', max: 5, base: 55 }
+  ];
+  const wsLv = (id) => prog.ws[id] || 0;
+  const wsCost = (w) => Math.round(w.base * Math.pow(1.55, wsLv(w.id)) / 5) * 5;
+  const towerCost = (type) => Math.round(TT[type].cost * (1 - 0.03 * wsLv('cheap')));
+  const todayStr = () => new Date().toISOString().slice(0, 10);
+  if (prog.daily.day !== todayStr()) prog.daily = { day: todayStr(), claimed: false, doubled: false };
+  const DAILY_GEMS = 30;
+  let msg = null; function note(text) { msg = { text, t: 2.4 }; }
 
   // ---------- State ----------
   let mode = 'menu', G = null, buttons = [], tPrev = performance.now(), toast = null, sel = null, losses = 0;
@@ -186,7 +219,7 @@
     Sound.ensure();
     const m = MAPS[i];
     enemies.length = 0; shots.length = 0; parts.length = 0; floats.length = 0;
-    G = { mi: i, m, path: buildPath(m), gold: m.gold, lives: 20, wave: 0, spawning: [], spawnT: 0, waveActive: false, towers: [], speed: 1, t: 0, deco: [], hintT: i === 0 && !prog.stars[0] ? 1 : 0, kills: 0 };
+    G = { mi: i, m, path: buildPath(m), gold: m.gold + 15 * wsLv('gold'), lives: 20 + 2 * wsLv('walls'), maxLives: 20 + 2 * wsLv('walls'), revived: false, bonusGold: false, gemsDoubled: false, wave: 0, spawning: [], spawnT: 0, waveActive: false, towers: [], speed: 1, t: 0, deco: [], hintT: i === 0 && !prog.stars[0] ? 1 : 0, kills: 0 };
     // decoration
     for (let k = 0; k < 26; k++) { const x = Math.floor(Math.random() * N), y = Math.floor(Math.random() * N); if (!G.path.tiles.has(x + ',' + y)) G.deco.push({ x: x + rnd(0.2, 0.8), y: y + rnd(0.2, 0.8), k: Math.floor(Math.random() * 3), s: rnd(0.6, 1) }); }
     sel = null;
@@ -292,12 +325,13 @@
 
   function hit(e, dmg, pierce, src) {
     if (e.dead) return;
+    dmg *= 1 + 0.06 * wsLv('dmg');
     const a = pierce ? 0 : e.d.armor;
     const real = Math.max(dmg * 0.25, dmg - a * (dmg > 1 ? 1 : dmg));
     e.hp -= real; e.flash = 0.08;
     if (e.hp <= 0) {
       e.dead = true; G.kills++;
-      const gold = e.d.gold; G.gold += gold;
+      const gold = Math.round(e.d.gold * (1 + 0.08 * wsLv('bounty'))); G.gold += gold;
       burst(e.x, e.y, e.d.col, e.type === 'boss' ? 40 : 9, e.type === 'boss' ? 4 : 2.2, 0.45);
       if (e.type === 'boss') { Sound.win(); Platform.happytime(); }
       Sound.kill();
@@ -313,11 +347,13 @@
   function endMap(won) {
     const i = G.mi;
     if (won) {
-      const stars = G.lives >= 18 ? 3 : G.lives >= 10 ? 2 : 1;
+      const stars = G.revived ? 1 : G.lives >= G.maxLives - 2 ? 3 : G.lives >= G.maxLives / 2 ? 2 : 1;
       prog.stars[i] = Math.max(prog.stars[i] || 0, stars);
       G.stars = stars; Sound.win(); Platform.happytime();
     } else { Sound.lose(); losses++; }
     prog.best[i] = Math.max(prog.best[i] || 0, won ? WAVES : G.wave - 1);
+    G.gems = won ? 20 * (i + 1) + 10 * G.stars : 2 * Math.max(0, G.wave - 1);
+    prog.gems += G.gems;
     saveProg();
     G.won = won; sel = null;
     setMode('end');
@@ -328,10 +364,10 @@
   function canBuild(x, y) { return x >= 0 && y >= 0 && x < N && y < N && !G.path.tiles.has(x + ',' + y) && !towerAt(x, y); }
   function build(type) {
     if (!sel || sel.kind !== 'tile') return;
-    const d = TT[type];
-    if (G.gold < d.cost) { Sound.deny(); return; }
-    G.gold -= d.cost;
-    const t = { type, x: sel.x, y: sel.y, lv: 1, cd: 0, ang: -Math.PI / 2, anim: 0, over: 0, ocd: 0, ramp: 1, tgt: null, spent: d.cost, pulse: 0 };
+    const d = TT[type], cost = towerCost(type);
+    if (G.gold < cost) { Sound.deny(); return; }
+    G.gold -= cost;
+    const t = { type, x: sel.x, y: sel.y, lv: 1, cd: 0, ang: -Math.PI / 2, anim: 0, over: 0, ocd: 0, ramp: 1, tgt: null, spent: cost, pulse: 0 };
     G.towers.push(t); Sound.build(); burst(t.x + 0.5, t.y + 0.5, d.col, 12, 2, 0.4);
     sel = { kind: 'tower', t };
   }
@@ -346,7 +382,7 @@
   }
   function overcharge() {
     const t = sel && sel.t; if (!t || t.ocd > 0) return;
-    t.over = 4; t.ocd = 22; Sound.charge(); ring(t.x + 0.5, t.y + 0.5, 1, '#fff');
+    t.over = 4 + 0.5 * wsLv('charge'); t.ocd = 22; Sound.charge(); ring(t.x + 0.5, t.y + 0.5, 1, '#fff');
   }
 
   // ---------- Input ----------
@@ -404,6 +440,13 @@
       else { ctx.beginPath(); ctx.arc(cx + s * 0.04, cy, s * 0.16, -0.8, 0.8); ctx.stroke(); }
     }
   }
+  // purple rewarded-ad button (hidden while on cooldown / limit reached)
+  function adBtn(label, x, y, w, h, placement, reward, o = {}) {
+    if (!Ads.canShow(placement)) { const cd = Ads.cooldownLeft(placement); if (cd > 0 && o.showCd) { rr(x, y, w, h, h * 0.28); ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fill(); font(h * 0.36, 800); ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('▶ ' + Math.floor(cd / 60) + ':' + String(cd % 60).padStart(2, '0'), x + w / 2, y + h / 2); } return false; }
+    button(label, x, y, w, h, () => { Ads.rewarded(placement).then(ok => { if (ok) reward(); }); }, { col: '#b48cff', dark: '#4a2a9a', tc: '#fff', fs: o.fs || 0.4 });
+    return true;
+  }
+  function gemIcon(x, y, r) { ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.85, y - r * 0.2); ctx.lineTo(x, y + r); ctx.lineTo(x - r * 0.85, y - r * 0.2); ctx.closePath(); ctx.fillStyle = '#7be0ff'; ctx.fill(); ctx.strokeStyle = '#1d6c88'; ctx.lineWidth = Math.max(1.5, r * 0.15); ctx.stroke(); ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.beginPath(); ctx.moveTo(x - r * 0.3, y - r * 0.5); ctx.lineTo(x, y - r * 0.75); ctx.lineTo(x + r * 0.1, y - r * 0.2); ctx.closePath(); ctx.fill(); }
   function drawStar(x, y, r, on) {
     ctx.beginPath();
     for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr2 = i % 2 ? r * 0.45 : r; i ? ctx.lineTo(x + Math.cos(a) * rr2, y + Math.sin(a) * rr2) : ctx.moveTo(x + Math.cos(a) * rr2, y + Math.sin(a) * rr2); }
@@ -567,7 +610,9 @@
     const nbx = px + pad, nbw = pw - pad * 2, nby = py + ph - nbH - pad;
     button(nLabel, nbx, nby, nbw, nbH, nextWave, { off: !canNext, col: G.wave === 0 && G.towers.length ? '#7cf06b' : '#ffd25a', dark: G.wave === 0 && G.towers.length ? '#2f8f3a' : '#9a6a12', fs: 0.36 });
     if (G.wave === 0 && G.towers.length && canNext) { ctx.strokeStyle = `rgba(255,255,255,${0.4 + Math.sin(G.t * 6) * 0.4})`; ctx.lineWidth = 3; rr(nbx - 3, nby - 3, nbw + 6, nbH + 6, nbH * 0.3); ctx.stroke(); }
-    const ax = px + pad, ay = py + pad, aw = pw - pad * 2, ah = ph - nbH - pad * 3;
+    let ah0 = ph - nbH - pad * 3;
+    if (G.wave === 0 && !G.bonusGold && Ads.canShow('bonus_gold')) { const bh2 = Math.min(nbH * 0.8, 44); adBtn('▶ +100 gold', nbx, nby - bh2 - pad, nbw, bh2, 'bonus_gold', () => { G.bonusGold = true; G.gold += 100; Sound.upgrade(); floatText('+100', L.bx + L.B / 2, L.by + L.B * 0.5, '#ffd25a'); }); ah0 -= bh2 + pad; }
+    const ax = px + pad, ay = py + pad, aw = pw - pad * 2, ah = ah0;
     ctx.textBaseline = 'middle';
     if (sel && sel.kind === 'tower') {
       const t = sel.t, d = TT[t.type];
@@ -600,16 +645,16 @@
     const cw = (aw - gap * (cols - 1)) / cols, chh = Math.min((ah - fs * 1.8 - gap * (rows - 1)) / rows, L.portrait ? 84 : 74);
     TKEYS.forEach((k, i) => {
       const d = TT[k], cx = ax + (i % cols) * (cw + gap), cy = ay + fs * 1.8 + Math.floor(i / cols) * (chh + gap);
-      const off = !tileSel || G.gold < d.cost;
+      const cost = towerCost(k), off = !tileSel || G.gold < cost;
       buttons.push({ x: cx, y: cy, w: cw, h: chh, fn: () => build(k), off });
       rr(cx, cy, cw, chh, 10); ctx.fillStyle = off ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.16)'; ctx.fill();
       if (!off) { ctx.strokeStyle = d.col; ctx.lineWidth = 2; ctx.stroke(); }
-      ctx.globalAlpha = G.gold < d.cost ? 0.45 : 1;
+      ctx.globalAlpha = G.gold < cost ? 0.45 : 1;
       drawTowerShape(k, cx + chh * 0.5, cy + chh * 0.55, chh * 0.8, 1, -Math.PI / 2, 0, 0);
       const tx = cx + chh * 0.95, tw = cw - chh * 0.95 - 6;
       ctx.textAlign = 'left'; let f1 = Math.min(fs * 1.0, chh * 0.26); font(f1, 800); while (ctx.measureText(d.name).width > tw && f1 > 8) { f1 *= 0.92; font(f1, 800); }
       ctx.fillStyle = '#fff'; ctx.fillText(d.name, tx, cy + chh * 0.33);
-      const line2 = '● ' + d.cost + (L.portrait ? '' : '   ' + d.desc);
+      const line2 = '● ' + cost + (L.portrait ? '' : '   ' + d.desc);
       let f2 = Math.min(fs * 0.95, chh * 0.24); font(f2, 800); while (ctx.measureText(line2).width > tw && f2 > 8) { f2 *= 0.92; font(f2, 800); }
       ctx.fillStyle = '#ffd25a'; ctx.fillText(line2, tx, cy + chh * 0.68);
       if (L.portrait) { /* desc omitted for space */ }
@@ -654,15 +699,48 @@
       for (let k = 0; k < 3; k++) drawStar(x + cw / 2 + (k - 1) * cw * 0.13, y + ch * 0.92, cw * 0.05, (prog.stars[i] || 0) > k);
     });
     const bs = Math.max(36, U * 7); iconBtn('sound', W - bs - 10, 10, bs, () => Sound.toggle());
+    // gems + workshop + daily gift
+    const gh = Math.max(36, U * 7); rr(10, 10, gh * 2.6, gh, gh / 2); ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fill(); gemIcon(10 + gh * 0.5, 10 + gh / 2, gh * 0.3);
+    font(gh * 0.45, 900); ctx.fillStyle = '#bff2ff'; ctx.textAlign = 'left'; ctx.fillText(String(prog.gems), 10 + gh * 0.95, 10 + gh / 2 + 1);
+    const yb = Math.min(H - gh * 2 - 30, y0 + Math.ceil(MAPS.length / cols) * (ch + 12) + 6), bw2 = Math.min(200, (W - 40) / 2);
+    button('WORKSHOP', W / 2 - bw2 - 6, yb, bw2, gh * 1.15, () => { setMode('workshop'); }, { col: '#7cf06b', dark: '#2f8f3a', fs: 0.38 });
+    if (wsAny()) { ctx.fillStyle = '#ff4d6d'; ctx.beginPath(); ctx.arc(W / 2 - 10, yb + 4, 7, 0, TAU); ctx.fill(); }
+    if (!prog.daily.claimed) button('🎁 DAILY GIFT', W / 2 + 6, yb, bw2, gh * 1.15, () => { prog.daily.claimed = true; prog.gems += DAILY_GEMS; saveProg(); Sound.win(); note('+' + DAILY_GEMS + ' gems! Come back tomorrow'); }, { col: '#ff9ad0', dark: '#9a2a6a', fs: 0.36 });
+    else if (!prog.daily.doubled && adBtn('▶ Gift +' + DAILY_GEMS, W / 2 + 6, yb, bw2, gh * 1.15, 'daily_x2', () => { prog.daily.doubled = true; prog.gems += DAILY_GEMS; saveProg(); Sound.win(); note('+' + DAILY_GEMS + ' more gems!'); }, { fs: 0.36 })) {}
+    else { font(gh * 0.36, 700); ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.textAlign = 'center'; ctx.fillText('Gift tomorrow!', W / 2 + 6 + bw2 / 2, yb + gh * 0.58); }
     font(Math.max(12, U * 2.2), 600); ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.textAlign = 'center';
     const total = prog.stars.reduce((a, b) => a + (b || 0), 0);
     ctx.fillText('★ ' + total + ' / ' + MAPS.length * 3, W / 2, H - Math.max(18, U * 3));
   }
 
+  const wsAny = () => WS.some(w => wsLv(w.id) < w.max && prog.gems >= wsCost(w));
+  function renderWorkshop() {
+    renderMenu(); buttons = [];
+    const w = Math.min(W - 20, 520), h = Math.min(H - 20, 600), { x, y } = overlay(w, h);
+    font(Math.min(30, w * 0.07), 900); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#7cf06b'; ctx.fillText('WORKSHOP', W / 2, y + 30);
+    gemIcon(x + 28, y + 30, 11); font(18, 900); ctx.textAlign = 'left'; ctx.fillStyle = '#bff2ff'; ctx.fillText(String(prog.gems), x + 44, y + 31);
+    button('✕', x + w - 50, y + 12, 38, 38, () => setMode('menu'), { col: '#4b5f53', dark: '#2a3a31', tc: '#fff', fs: 0.5 });
+    const top = y + 62, foot = 62, rh = Math.min(70, (h - 62 - foot) / WS.length);
+    WS.forEach((it, i) => {
+      const yy = top + i * rh, lv = wsLv(it.id), c = wsCost(it), max = lv >= it.max;
+      rr(x + 10, yy + 3, w - 20, rh - 6, 10); ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.1)'; ctx.fill();
+      ctx.textAlign = 'left'; font(Math.min(17, rh * 0.27), 900); ctx.fillStyle = '#fff'; ctx.fillText(it.name, x + 22, yy + rh * 0.3);
+      font(Math.min(13, rh * 0.21), 700); ctx.fillStyle = 'rgba(255,255,255,0.7)';
+      ctx.save(); ctx.beginPath(); ctx.rect(x + 14, yy, w - 160, rh); ctx.clip(); ctx.fillText(it.d.replace('{v}', it.v(lv)) + (max ? '' : '  →  ' + it.v(lv + 1)), x + 22, yy + rh * 0.56); ctx.restore();
+      for (let k = 0; k < it.max; k++) { rr(x + 22 + k * 13, yy + rh * 0.74, 10, 5, 2.5); ctx.fillStyle = k < lv ? '#7cf06b' : 'rgba(255,255,255,0.15)'; ctx.fill(); }
+      const bw = 110;
+      if (max) { font(16, 900); ctx.textAlign = 'center'; ctx.fillStyle = '#7cf06b'; ctx.fillText('MAX', x + w - 20 - bw / 2, yy + rh / 2); }
+      else { button('     ' + c, x + w - 20 - bw, yy + rh * 0.2, bw, rh * 0.6, () => { if (prog.gems < c) { Sound.deny(); note('Need more gems — win maps!'); return; } prog.gems -= c; prog.ws[it.id] = lv + 1; saveProg(); Sound.upgrade(); }, { off: prog.gems < c, col: '#7be0ff', dark: '#1d6c88', fs: 0.42 }); gemIcon(x + w - 20 - bw + 26, yy + rh / 2, 9); }
+    });
+    const fw = Math.min(w - 40, 280);
+    if (!adBtn('▶ Free +25 gems', W / 2 - fw / 2, y + h - 52, fw, 40, 'free_gems', () => { prog.gems += 25; saveProg(); Sound.win(); note('+25 gems!'); }, { showCd: true })) { if (!(Ads.cooldownLeft('free_gems') > 0)) { font(13, 700); ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillText('Win maps to earn gems', W / 2, y + h - 32); } }
+  }
+  function drawMsg() { if (!msg) return; ctx.globalAlpha = Math.min(1, msg.t * 2); font(17, 800); const tw = ctx.measureText(msg.text).width + 40; rr(W / 2 - tw / 2, H * 0.12, tw, 40, 20); ctx.fillStyle = 'rgba(10,20,14,0.9)'; ctx.fill(); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(msg.text, W / 2, H * 0.12 + 20); ctx.globalAlpha = 1; }
   function render() {
     buttons = [];
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    if (mode === 'menu') { renderMenu(); return; }
+    if (mode === 'menu') { renderMenu(); drawMsg(); return; }
+    if (mode === 'workshop') { renderWorkshop(); drawMsg(); return; }
     ctx.fillStyle = '#16241c'; ctx.fillRect(0, 0, W, H);
     drawBoard(); drawTopBar(); drawPanel();
     // floats
@@ -684,25 +762,31 @@
       button('RESTART MAP', (W - bw) / 2, y + h * 0.56, bw, bh, () => startMap(G.mi), { col: '#4b5f53', dark: '#2a3a31', tc: '#fff', fs: 0.36 });
       button('MAP SELECT', (W - bw) / 2, y + h * 0.77, bw, bh, () => { setMode('menu'); }, { col: '#4b5f53', dark: '#2a3a31', tc: '#fff', fs: 0.36 });
     }
+    drawMsg();
     if (mode === 'end') {
       const w = Math.min(W * 0.9, 380), h = Math.min(H * 0.75, 380), { y } = overlay(w, h);
       font(h * 0.1, 900); ctx.fillStyle = G.won ? '#7cf06b' : '#ff6b8b';
       ctx.fillText(G.won ? 'VICTORY!' : 'CRYSTAL LOST', W / 2, y + h * 0.13);
       if (G.won) for (let k = 0; k < 3; k++) drawStar(W / 2 + (k - 1) * h * 0.16, y + h * 0.3, h * 0.065, G.stars > k);
       else { font(h * 0.05, 700); ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillText('You held ' + Math.max(0, G.wave - 1) + ' of ' + WAVES + ' waves', W / 2, y + h * 0.3); }
-      font(h * 0.045, 600); ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.fillText('Monsters defeated: ' + G.kills, W / 2, y + h * 0.42);
-      const bw = w * 0.72, bh = h * 0.14;
+      font(h * 0.045, 600); ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.fillText('Monsters defeated: ' + G.kills, W / 2, y + h * 0.39);
+      gemIcon(W / 2 - h * 0.08, y + h * 0.47, h * 0.03); font(h * 0.055, 900); ctx.textAlign = 'left'; ctx.fillStyle = '#bff2ff'; ctx.fillText('+' + G.gems * (G.gemsDoubled ? 2 : 1), W / 2 - h * 0.04, y + h * 0.475); ctx.textAlign = 'center';
+      const bw = w * 0.72, bh = h * 0.12;
+      let by = y + h * 0.53;
+      if (!G.won && !G.revived && adBtn('▶ Second chance (+10 ♥)', (W - bw) / 2, by, bw, bh, 'second_chance', () => { G.revived = true; G.lives = 10; for (const e of enemies) if (e.dist > G.path.len * 0.6) e.dead = true; setMode('play'); note('Hold the crystal!'); })) by += bh + h * 0.03;
+      else if (G.gems > 0 && !G.gemsDoubled && adBtn('▶ x2 gems (+' + G.gems + ')', (W - bw) / 2, by, bw, bh, 'gems_x2', () => { G.gemsDoubled = true; prog.gems += G.gems; saveProg(); Sound.win(); })) by += bh + h * 0.03;
       const hasNext = G.won && G.mi < MAPS.length - 1;
-      if (hasNext) button('NEXT MAP ▶', (W - bw) / 2, y + h * 0.52, bw, bh, () => startMap(G.mi + 1));
-      else button(G.won ? 'PLAY AGAIN' : 'TRY AGAIN', (W - bw) / 2, y + h * 0.52, bw, bh, () => { const i = G.mi; if (!G.won && losses % 2 === 0) Platform.midgame(() => startMap(i)); else startMap(i); });
-      button('MAP SELECT', (W - bw) / 2, y + h * 0.72, bw, bh, () => setMode('menu'), { col: '#4b5f53', dark: '#2a3a31', tc: '#fff', fs: 0.38 });
+      if (hasNext) button('NEXT MAP ▶', (W - bw) / 2, by, bw, bh, () => { const i = G.mi + 1; Ads.interstitial('between_levels').then(() => startMap(i)); });
+      else button(G.won ? 'PLAY AGAIN' : 'TRY AGAIN', (W - bw) / 2, by, bw, bh, () => { const i = G.mi; Ads.interstitial('between_levels').then(() => startMap(i)); });
+      button('MAP SELECT', (W - bw) / 2, by + bh + h * 0.03, bw, bh, () => setMode('menu'), { col: '#4b5f53', dark: '#2a3a31', tc: '#fff', fs: 0.38 });
     }
   }
 
   // ---------- Loop ----------
   function frame(now) {
     let dt = (now - tPrev) / 1000; tPrev = now; if (dt > 0.1) dt = 0.1;
-    if (mode === 'play' && G) {
+    if (msg) { msg.t -= dt; if (msg.t <= 0) msg = null; }
+    if (mode === 'play' && G && !Ads.busy) {
       const steps = G.speed;
       for (let i = 0; i < steps && mode === 'play'; i++) update(dt);
       if (toast) { toast.t -= dt; if (toast.t <= 0) toast = null; }
@@ -712,5 +796,5 @@
   }
   requestAnimationFrame((t) => { tPrev = t; frame(t); Platform.loadingStop(); });
 
-  window.__gg = { get mode() { return mode; }, get G() { return G; }, startMap, nextWave, build, upgrade, overcharge, enemies, prog, select: (x, y) => { sel = { kind: 'tile', x, y }; }, selT: (t) => { sel = { kind: 'tower', t }; }, canBuild };
+  window.__gg = { prog, WS, wsLv, setMode, Ads, get mode() { return mode; }, get G() { return G; }, startMap, nextWave, build, upgrade, overcharge, enemies, prog, select: (x, y) => { sel = { kind: 'tile', x, y }; }, selT: (t) => { sel = { kind: 'tower', t }; }, canBuild };
 })();
