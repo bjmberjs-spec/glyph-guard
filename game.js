@@ -50,6 +50,8 @@
       bonus_gold:   { on: true, cooldownSec: 180, dailyLimit: 10 },  // +100 gold before the first wave
       free_gems:    { on: true, cooldownSec: 300, dailyLimit: 12 },  // workshop: +25 gems
       daily_x2:     { on: true, dailyLimit: 1 },                     // double the daily gift
+      try_tower:    { on: true, cooldownSec: 300, dailyLimit: 10 },  // take a locked tower into one level
+      free_card:    { on: true, cooldownSec: 900, dailyLimit: 6 },   // free tower card level
       between_levels: { on: true }                                   // interstitial only on NEXT / TRY AGAIN
     }
   });
@@ -185,13 +187,37 @@
       boss: L % 10 === 0 || L === LV_MAX
     };
   }
+  // kind: shot (projectile) / pulse (hits all around) / beam (continuous, ramps up) / gold (income each wave)
   const TT = {
-    bolt: { name: 'Bolt Spire', cost: 50, col: '#ffd25a', dark: '#9a6a12', range: 2.4, rate: 0.42, dmg: 9, desc: 'Fast single shots' },
-    cannon: { name: 'Rune Cannon', cost: 80, col: '#ff7b54', dark: '#8f3216', range: 2.2, rate: 1.5, dmg: 26, splash: 0.9, desc: 'Splash damage' },
-    frost: { name: 'Frost Glyph', cost: 70, col: '#7be0ff', dark: '#1d6c88', range: 1.8, rate: 1.3, dmg: 4, slow: 0.45, desc: 'Slows everything near' },
-    beam: { name: 'Prism Beam', cost: 120, col: '#c98bff', dark: '#5b2a8f', range: 2.6, rate: 0, dmg: 22, desc: 'Melts armor, ramps up' }
+    bolt:   { name: 'Bolt Spire',    kind: 'shot',  cost: 50,  col: '#ffd25a', dark: '#9a6a12', range: 2.4, rate: 0.42, dmg: 9,  unlock: 1,  desc: 'Fast single shots' },
+    cannon: { name: 'Rune Cannon',   kind: 'shot',  cost: 80,  col: '#ff7b54', dark: '#8f3216', range: 2.2, rate: 1.5,  dmg: 26, splash: 0.9, unlock: 1, desc: 'Splash damage' },
+    frost:  { name: 'Frost Glyph',   kind: 'pulse', cost: 70,  col: '#7be0ff', dark: '#1d6c88', range: 1.8, rate: 1.3,  dmg: 4,  slow: 0.45, unlock: 1, desc: 'Slows everything near' },
+    beam:   { name: 'Prism Beam',    kind: 'beam',  cost: 120, col: '#c98bff', dark: '#5b2a8f', range: 2.6, rate: 0,    dmg: 22, unlock: 1, desc: 'Melts armor, ramps up' },
+    thorn:  { name: 'Thorn Totem',   kind: 'pulse', cost: 55,  col: '#8fd45a', dark: '#3a6a1a', range: 1.5, rate: 0.9,  dmg: 12, unlock: 6,  shape: 'totem', desc: 'Spikes hit all around' },
+    twin:   { name: 'Twin Bolt',     kind: 'shot',  cost: 70,  col: '#ffe98a', dark: '#9a7a12', range: 2.3, rate: 0.5,  dmg: 9,  multi: 2, unlock: 9, shape: 'twin', desc: 'Shoots 2 monsters at once' },
+    coil:   { name: 'Storm Coil',    kind: 'shot',  cost: 90, col: '#8ad0ff', dark: '#1a5a9a', range: 2.3, rate: 0.9,  dmg: 18, chain: 3, unlock: 13, shape: 'coil', desc: 'Lightning jumps 3 times' },
+    well:   { name: 'Gold Well',     kind: 'gold',  cost: 100, col: '#ffd25a', dark: '#8a6a10', range: 0,   rate: 0,    dmg: 0,  income: 18, unlock: 16, shape: 'well', desc: '+gold after every wave' },
+    venom:  { name: 'Venom Rune',    kind: 'shot',  cost: 70,  col: '#9ae05a', dark: '#3a7a1a', range: 2.3, rate: 0.9,  dmg: 5,  poison: 10, unlock: 20, shape: 'orb', desc: 'Poison ignores armor' },
+    mortar: { name: 'Mortar',        kind: 'shot',  cost: 110, col: '#c8a07a', dark: '#6a4a2a', range: 3.6, rate: 2.2,  dmg: 50, splash: 1.2, unlock: 24, shape: 'mortar', desc: 'Long range, big splash' },
+    gust:   { name: 'Gust Fan',      kind: 'pulse', cost: 95,  col: '#d8f0ff', dark: '#5a8aaa', range: 1.6, rate: 2.0,  dmg: 3,  push: 0.7, unlock: 28, shape: 'fan', desc: 'Blows monsters back' },
+    sniper: { name: 'Sniper Eye',    kind: 'shot',  cost: 130, col: '#ff8a8a', dark: '#8a2a2a', range: 4.6, rate: 2.0,  dmg: 80, pierce: true, unlock: 32, shape: 'eye', desc: 'Huge range, ignores armor' },
+    ice:    { name: 'Ice Spire',     kind: 'shot',  cost: 85, col: '#bff0ff', dark: '#3a8aaa', range: 2.2, rate: 0.8,  dmg: 12, slowHit: 0.5, splash: 0.6, unlock: 36, shape: 'spire', desc: 'Icy splash slows' },
+    sun:    { name: 'Sun Mirror',    kind: 'beam',  cost: 160, col: '#ffb84a', dark: '#9a5a10', range: 2.6, rate: 0,    dmg: 30, bossX: 2, unlock: 40, shape: 'mirror', desc: 'Beam, x2 against bosses' },
+    meteor: { name: 'Meteor Rune',   kind: 'shot',  cost: 160, col: '#ff6a3a', dark: '#8a2a10', range: 3.0, rate: 3.0,  dmg: 120, splash: 1.5, unlock: 45, shape: 'meteor', desc: 'Slow, giant splash' },
+    bubble: { name: 'Bubble Trap',   kind: 'pulse', cost: 120, col: '#9ad8ff', dark: '#2a6a9a', range: 1.7, rate: 3.0,  dmg: 4,  stun: 0.9, unlock: 50, shape: 'bubble', desc: 'Traps monsters in bubbles' },
+    prism:  { name: 'Crystal Prism', kind: 'shot',  cost: 140, col: '#e0a8ff', dark: '#6a2a9a', range: 2.6, rate: 0.7,  dmg: 20, multi: 3, unlock: 55, shape: 'prism', desc: 'Shoots 3 monsters at once' },
+    ember:  { name: 'Ember Brazier', kind: 'pulse', cost: 140, col: '#ff8a3a', dark: '#8a3a10', range: 1.7, rate: 1.0,  dmg: 6,  poison: 9, unlock: 60, shape: 'brazier', desc: 'Burns everything near' },
+    drum:   { name: 'Thunder Drum',  kind: 'pulse', cost: 170, col: '#c8b0ff', dark: '#4a3a8a', range: 2.0, rate: 2.5,  dmg: 70, unlock: 66, shape: 'drum', desc: 'Big boom all around' },
+    lance:  { name: 'Star Lance',    kind: 'beam',  cost: 220, col: '#fff3a0', dark: '#9a8a20', range: 2.8, rate: 0,    dmg: 40, rampMax: 4, unlock: 72, shape: 'star', desc: 'Beam ramps up to x4' },
+    moon:   { name: 'Moon Bow',      kind: 'shot',  cost: 180, col: '#d0d8ff', dark: '#4a5a9a', range: 3.2, rate: 0.8,  dmg: 34, multi: 3, pierce: true, unlock: 80, shape: 'bow', desc: '3 arrows, ignore armor' },
+    dragon: { name: 'Dragon Glyph',  kind: 'shot',  cost: 240, col: '#ff4a6a', dark: '#8a1030', range: 2.8, rate: 1.4,  dmg: 70, splash: 1.0, poison: 20, unlock: 90, shape: 'dragon', desc: 'Fire splash that burns' }
   };
+  const ALLT = Object.keys(TT);
   const TKEYS = ['bolt', 'cannon', 'frost', 'beam'];
+  const CARD_MAX = 8, cardLv = (k) => (prog.cards && prog.cards[k]) || 1, cardMul = (k) => 1 + 0.1 * (cardLv(k) - 1), cardCost = (k) => Math.round(15 * Math.pow(1.5, cardLv(k) - 1) / 5) * 5;
+  const tUnlocked = (k) => TT[k].unlock <= prog.unl;
+  const slotsFor = () => 4 + (prog.unl >= 10) + (prog.unl >= 25) + (prog.unl >= 45) + (prog.unl >= 70);
+  const trange = (t) => TT[t.type].range * (1 + (t.lv - 1) * 0.12) * (1 + 0.03 * (cardLv(t.type) - 1));
   const upCost = (t) => Math.round(TT[t.type].cost * (t.lv === 1 ? 0.9 : 1.6));
   const lvMul = (lv) => [0, 1, 1.7, 2.8][lv];
   const ET = {
@@ -223,6 +249,7 @@
     saveProg();
   }
   let viewW = worldOf(prog.unl);
+  if (!prog.cards) prog.cards = {};
   // ---------- Workshop: permanent upgrades bought with gems ----------
   const WS = [
     { id: 'gold',   name: 'Treasure Chest', d: 'Start gold {v}', v: (l) => '+' + 15 * l, max: 10, base: 30 },
@@ -262,11 +289,28 @@
     const e = path.pts[path.pts.length - 1]; return [e.x, e.y];
   }
 
+  let pendingL = 1, trialT = null, towSel = 'bolt';
+  function curTeam() {
+    const un = ALLT.filter(tUnlocked);
+    if (un.length <= 4) return TKEYS.slice();
+    let tm = (prog.team || []).filter(k => tUnlocked(k)).slice(0, slotsFor());
+    if (!tm.length) tm = bestTeam();
+    if (trialT && !tm.includes(trialT)) tm = tm.concat([trialT]);
+    return tm;
+  }
+  function bestTeam() {
+    const n = slotsFor(), tm = [], pickF = (list) => { const k = list.find(q => tUnlocked(q) && !tm.includes(q)); if (k && tm.length < n) tm.push(k); };
+    pickF(['bolt']); pickF(['bubble', 'ice', 'frost']); pickF(['dragon', 'meteor', 'mortar', 'cannon']); pickF(['moon', 'prism', 'coil', 'twin']);
+    pickF(['lance', 'sun', 'beam']); if (n >= 6) pickF(['well']); pickF(['ember', 'venom']); pickF(['sniper']); pickF(['drum', 'thorn']);
+    for (const k of ALLT.slice().sort((a, b2) => TT[b2].unlock - TT[a].unlock)) { if (tm.length >= n) break; if (tUnlocked(k) && !tm.includes(k) && TT[k].kind !== 'gold') tm.push(k); }
+    return tm;
+  }
+  function goLevel(L) { pendingL = L; trialT = null; if (ALLT.filter(tUnlocked).length > 4) { if (!prog.team || !prog.team.length) prog.team = bestTeam(); setMode('team'); } else startMap(L); }
   function startMap(i) {
     Sound.ensure();
     const m = levelDef(i);
     enemies.length = 0; shots.length = 0; parts.length = 0; floats.length = 0;
-    G = { mi: i, m, path: buildPath(m), gold: m.gold + 15 * wsLv('gold'), lives: 20 + 2 * wsLv('walls'), maxLives: 20 + 2 * wsLv('walls'), revived: false, bonusGold: false, gemsDoubled: false, wave: 0, spawning: [], spawnT: 0, waveActive: false, towers: [], speed: 1, t: 0, deco: [], hintT: i === 1 && !prog.lv[1] ? 1 : 0, kills: 0, wi: m.wi, eff: 0 };
+    G = { mi: i, m, path: buildPath(m), gold: m.gold + 15 * wsLv('gold'), lives: 20 + 2 * wsLv('walls'), maxLives: 20 + 2 * wsLv('walls'), revived: false, bonusGold: false, gemsDoubled: false, wave: 0, spawning: [], spawnT: 0, waveActive: false, towers: [], speed: 1, t: 0, deco: [], hintT: i === 1 && !prog.lv[1] ? 1 : 0, kills: 0, wi: m.wi, eff: 0, team: curTeam() };
     // decoration
     for (let k = 0; k < 26; k++) { const x = Math.floor(Math.random() * N), y = Math.floor(Math.random() * N); if (!G.path.tiles.has(x + ',' + y)) G.deco.push({ x: x + rnd(0.2, 0.8), y: y + rnd(0.2, 0.8), k: Math.floor(Math.random() * 3), s: rnd(0.6, 1) }); }
     sel = null;
@@ -312,6 +356,8 @@
     for (const e of enemies) {
       e.slowT -= dt; if (e.slowT <= 0) e.slow = 0;
       e.flash -= dt; e.wob += dt * 8;
+      if (e.poisonT > 0) { e.poisonT -= dt; hit(e, e.poison * dt, true, null); if (e.dead) continue; }
+      if (e.stun > 0) e.stun -= dt; else
       e.dist += e.d.spd * (1 - e.slow) * dt;
       const p = posAt(G.path, e.dist); e.x = p[0] + e.off; e.y = p[1] + e.off;
       if (e.dist >= G.path.len) {
@@ -323,30 +369,41 @@
     }
     // towers
     for (const t of G.towers) {
-      const d = TT[t.type], m = lvMul(t.lv), over = t.over > 0 ? 3 : 1;
+      const d = TT[t.type], m = lvMul(t.lv) * cardMul(t.type), over = t.over > 0 ? 3 : 1;
       t.cd -= dt * over; t.over -= dt; t.ocd -= dt; t.anim = Math.max(0, t.anim - dt * 4);
-      const range = d.range * (1 + (t.lv - 1) * 0.12);
+      if (d.kind === 'gold') continue;
+      const range = trange(t), cx = t.x + 0.5, cy = t.y + 0.5;
+      const inR = (e) => { const dx = e.x - cx, dy = e.y - cy; return dx * dx + dy * dy <= range * range; };
       let target = null, best = -1;
-      for (const e of enemies) { if (e.dead) continue; const dx = e.x - (t.x + 0.5), dy = e.y - (t.y + 0.5); if (dx * dx + dy * dy <= range * range && e.dist > best) { best = e.dist; target = e; } }
-      if (t.type === 'beam') {
-        if (target && target === t.tgt) t.ramp = Math.min(3, t.ramp + dt * 1.2); else { t.ramp = 1; t.tgt = target; }
-        if (target) { hit(target, d.dmg * m * t.ramp * dt * over, true, t); Sound.beam(); }
+      for (const e of enemies) { if (e.dead || e.dist < 0) continue; if (inR(e) && e.dist > best) { best = e.dist; target = e; } }
+      if (d.kind === 'beam') {
+        if (target && target === t.tgt) t.ramp = Math.min(d.rampMax || 3, t.ramp + dt * 1.2); else { t.ramp = 1; t.tgt = target; }
+        if (target) { hit(target, d.dmg * m * t.ramp * dt * over * (d.bossX && target.type === 'boss' ? d.bossX : 1), true, t); Sound.beam(); }
         continue;
       }
-      if (t.type === 'frost') {
+      if (d.kind === 'pulse') {
         if (t.cd <= 0) {
           let any = false;
-          for (const e of enemies) { const dx = e.x - (t.x + 0.5), dy = e.y - (t.y + 0.5); if (dx * dx + dy * dy <= range * range) { any = true; if (!e.d.slowImmune) { e.slow = Math.max(e.slow, d.slow + (t.lv - 1) * 0.08); e.slowT = 1.6; } hit(e, d.dmg * m, false, t); } }
-          if (any) { t.cd = d.rate; t.anim = 1; t.pulse = 1; Sound.frost(); }
+          for (const e of enemies) {
+            if (e.dead || e.dist < 0 || !inR(e)) continue; any = true;
+            if (d.slow && !e.d.slowImmune) { e.slow = Math.max(e.slow, d.slow + (t.lv - 1) * 0.08); e.slowT = 1.6; }
+            if (d.push) e.dist = Math.max(0, e.dist - d.push * (e.type === 'boss' ? 0.3 : 1) * (1 + (t.lv - 1) * 0.2));
+            if (d.stun && e.type !== 'boss') e.stun = d.stun * (1 + (t.lv - 1) * 0.15);
+            if (d.poison) { e.poison = Math.max(e.poison || 0, d.poison * m); e.poisonT = 3; }
+            hit(e, d.dmg * m, false, t);
+          }
+          if (any) { t.cd = d.rate; t.anim = 1; t.pulse = 1; t.type === 'frost' || t.type === 'bubble' ? Sound.frost() : Sound.cannon(); }
         }
         if (t.pulse) t.pulse = Math.max(0, t.pulse - dt * 2.5);
         continue;
       }
-      if (target) t.ang = Math.atan2(target.y - (t.y + 0.5), target.x - (t.x + 0.5));
+      if (target) t.ang = Math.atan2(target.y - cy, target.x - cx);
       if (target && t.cd <= 0) {
         t.cd = d.rate; t.anim = 1;
-        shots.push({ type: t.type, x: t.x + 0.5 + Math.cos(t.ang) * 0.3, y: t.y + 0.5 + Math.sin(t.ang) * 0.3, tgt: target, tx: target.x, ty: target.y, sp: t.type === 'bolt' ? 9 : 5.5, dmg: d.dmg * m, splash: d.splash ? d.splash * (1 + (t.lv - 1) * 0.15) : 0, src: t });
-        t.type === 'bolt' ? Sound.bolt() : Sound.cannon();
+        let tg = [target];
+        if (d.multi) { tg = enemies.filter(e => !e.dead && e.dist >= 0 && inR(e)).sort((a, b) => b.dist - a.dist).slice(0, d.multi); }
+        for (const e of tg) shots.push({ type: t.type, x: cx + Math.cos(t.ang) * 0.3, y: cy + Math.sin(t.ang) * 0.3, tgt: e, tx: e.x, ty: e.y, sp: d.splash > 1 ? 4.5 : t.type === 'cannon' ? 5.5 : 9, dmg: d.dmg * m, splash: d.splash ? d.splash * (1 + (t.lv - 1) * 0.15) : 0, src: t, d });
+        d.splash ? Sound.cannon() : Sound.bolt();
       }
     }
     // shots
@@ -355,21 +412,29 @@
       const dx = s.tx - s.x, dy = s.ty - s.y, d = Math.hypot(dx, dy), st = s.sp * dt;
       if (d <= st) {
         s.done = true;
+        const D = s.d || TT[s.type], fx = (e) => { if (D.slowHit && !e.d.slowImmune) { e.slow = Math.max(e.slow, D.slowHit); e.slowT = 1.4; } if (D.poison) { e.poison = Math.max(e.poison || 0, D.poison * lvMul(s.src.lv) * cardMul(s.type)); e.poisonT = 3; } };
         if (s.splash) {
-          for (const e of enemies) { if (e.dead) continue; const q = (e.x - s.tx) ** 2 + (e.y - s.ty) ** 2; if (q <= s.splash * s.splash) hit(e, s.dmg * (q < 0.1 ? 1 : 0.7), false, s.src); }
-          burst(s.tx, s.ty, '#ffb347', 12, 2.5, 0.4); ring(s.tx, s.ty, s.splash, '#ffb347');
-        } else if (s.tgt && !s.tgt.dead) { hit(s.tgt, s.dmg, false, s.src); burst(s.tx, s.ty, '#fff3b0', 4, 1.6, 0.25); }
+          for (const e of enemies) { if (e.dead) continue; const q = (e.x - s.tx) ** 2 + (e.y - s.ty) ** 2; if (q <= s.splash * s.splash) { fx(e); hit(e, s.dmg * (q < 0.1 ? 1 : 0.7), !!D.pierce, s.src); } }
+          burst(s.tx, s.ty, D.col === '#ff7b54' ? '#ffb347' : D.col, 12, 2.5, 0.4); ring(s.tx, s.ty, s.splash, D.col === '#ff7b54' ? '#ffb347' : D.col);
+        } else if (s.tgt && !s.tgt.dead) {
+          fx(s.tgt); hit(s.tgt, s.dmg, !!D.pierce, s.src); burst(s.tx, s.ty, D.kind === 'shot' && s.type !== 'bolt' ? D.col : '#fff3b0', 4, 1.6, 0.25);
+          if (D.chain) { let cur = s.tgt, dmg = s.dmg; const done = new Set([cur]);
+            for (let k = 0; k < D.chain; k++) { let nx = null, nd = 2.25; for (const e of enemies) { if (e.dead || done.has(e)) continue; const q = (e.x - cur.x) ** 2 + (e.y - cur.y) ** 2; if (q < nd) { nd = q; nx = e; } } if (!nx) break;
+              dmg *= 0.8; done.add(nx); parts.push({ line: true, x: cur.x, y: cur.y, x2: nx.x, y2: nx.y, col: '#bfe8ff', life: 0.18, max: 0.18 }); hit(nx, dmg, false, s.src); cur = nx; } }
+        }
       } else { s.x += dx / d * st; s.y += dy / d * st; }
     }
     // cleanup
     for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].dead) enemies.splice(i, 1);
     for (let i = shots.length - 1; i >= 0; i--) if (shots[i].done) shots.splice(i, 1);
-    for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; p.life -= dt; if (p.life <= 0) { parts.splice(i, 1); continue; } if (p.ring) continue; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.9; p.vy *= 0.9; }
+    for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; p.life -= dt; if (p.life <= 0) { parts.splice(i, 1); continue; } if (p.ring || p.line) continue; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.9; p.vy *= 0.9; }
     for (let i = floats.length - 1; i >= 0; i--) { const f = floats[i]; f.t -= dt; f.y -= dt * 30; if (f.t <= 0) floats.splice(i, 1); }
     // wave end
     if (G.waveActive && !G.spawning.length && !enemies.length) {
       G.waveActive = false;
-      const bonus = 18 + G.wave * 3; G.gold += bonus;
+      let bonus = 18 + G.wave * 3;
+      for (const t of G.towers) if (TT[t.type].kind === 'gold') { const g2 = Math.round(TT[t.type].income * lvMul(t.lv) * cardMul(t.type)); bonus += g2; t.anim = 1; const p = toScreen(t.x + 0.5, t.y); floatText('+' + g2, p[0], p[1], '#ffd25a'); }
+      G.gold += bonus;
       floatText('Wave clear +' + bonus, L.bx + L.B / 2, L.by + L.B * 0.45, '#ffd25a');
       if (G.wave >= G.m.WV) endMap(true);
     }
@@ -406,7 +471,7 @@
     G.gems = won ? 10 + i + 5 * G.stars : 2 * Math.max(0, G.wave - 1);
     prog.gems += G.gems;
     saveProg();
-    G.won = won; sel = null;
+    G.won = won; sel = null; trialT = null;
     setMode('end');
   }
 
@@ -458,7 +523,7 @@
       if (e.code === 'Space' || e.code === 'Enter') { nextWave(); e.preventDefault(); }
       if (e.code === 'KeyF') G.speed = G.speed === 1 ? 2 : 1;
       if (e.code === 'KeyP' || e.code === 'Escape') setMode('pause');
-      if (/Digit[1-4]/.test(e.code) && sel && sel.kind === 'tile') build(TKEYS[+e.code.slice(5) - 1]);
+      if (/Digit[1-8]/.test(e.code) && sel && sel.kind === 'tile' && G.team[+e.code.slice(5) - 1]) build(G.team[+e.code.slice(5) - 1]);
       if (e.code === 'KeyU') upgrade();
       if (e.code === 'KeyO') overcharge();
     } else if (mode === 'pause' && (e.code === 'KeyP' || e.code === 'Escape')) setMode('play');
@@ -514,6 +579,27 @@
     { g1: '#8fc4e8', g2: '#9dcfef', p1: '#fff3d0', p2: '#f2e2b8', edge: '#5e93b8' }
   ];
 
+  function drawShape2(d, cx, top, s, ang, anim) {
+    const now = performance.now() / 1000, sh = d.shape, hl = 'rgba(255,255,255,0.55)';
+    const P = (pts) => { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(cx + x * s, top + y * s) : ctx.moveTo(cx + x * s, top + y * s)); ctx.closePath(); ctx.fill(); ctx.stroke(); };
+    const C = (x, y, r) => { ctx.beginPath(); ctx.arc(cx + x * s, top + y * s, r * s, 0, TAU); ctx.fill(); ctx.stroke(); };
+    if (sh === 'totem') { rr(cx - s * 0.13, top - s * 0.3, s * 0.26, s * 0.42, s * 0.06); ctx.fill(); ctx.stroke(); ctx.fillStyle = d.dark; for (const k of [-1, 1]) P([[k * 0.13, -0.2], [k * 0.3, -0.12 - anim * 0.06], [k * 0.13, -0.04]]); ctx.fillStyle = '#fff'; C(-0.05, -0.18, 0.035); C(0.05, -0.18, 0.035); }
+    else if (sh === 'twin') { for (const k of [-1, 1]) { ctx.save(); ctx.translate(cx + k * s * 0.11, top); ctx.rotate(ang + Math.PI / 2); ctx.beginPath(); ctx.moveTo(0, -s * 0.34); ctx.lineTo(s * 0.11, s * 0.08); ctx.lineTo(-s * 0.11, s * 0.08); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); } }
+    else if (sh === 'coil') { ctx.lineWidth = s * 0.07; ctx.strokeStyle = d.dark; for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.ellipse(cx, top - k * s * 0.08, s * 0.16, s * 0.05, 0, 0, TAU); ctx.stroke(); } ctx.fillStyle = d.col; ctx.lineWidth = 1.5; C(0, -0.38, 0.09 + anim * 0.04); }
+    else if (sh === 'well') { ctx.fillStyle = '#8a8f9a'; rr(cx - s * 0.24, top - s * 0.06, s * 0.48, s * 0.2, s * 0.05); ctx.fill(); ctx.stroke(); ctx.fillStyle = d.col; C(-0.08, -0.1, 0.08); C(0.08, -0.12, 0.08); C(0, -0.22 - anim * 0.08, 0.08); }
+    else if (sh === 'orb' || sh === 'bubble') { ctx.globalAlpha = sh === 'bubble' ? 0.8 : 1; C(0, -0.14, 0.2); ctx.globalAlpha = 1; ctx.fillStyle = hl; ctx.beginPath(); ctx.arc(cx - s * 0.07, top - s * 0.21, s * 0.05, 0, TAU); ctx.fill(); if (sh === 'orb') { ctx.fillStyle = d.dark; C(0, -0.14, 0.06); } }
+    else if (sh === 'mortar') { ctx.save(); ctx.translate(cx, top); ctx.rotate(ang); rr(-s * 0.06, -s * 0.12, s * 0.36 - anim * s * 0.06, s * 0.24, s * 0.06); ctx.fill(); ctx.stroke(); ctx.restore(); ctx.fillStyle = d.dark; C(0, 0, 0.14); }
+    else if (sh === 'fan') { ctx.save(); ctx.translate(cx, top - s * 0.1); ctx.rotate(now * 6); for (let k = 0; k < 3; k++) { ctx.rotate(TAU / 3); ctx.beginPath(); ctx.ellipse(0, -s * 0.14, s * 0.07, s * 0.15, 0, 0, TAU); ctx.fill(); ctx.stroke(); } ctx.restore(); ctx.fillStyle = d.dark; C(0, -0.1, 0.05); }
+    else if (sh === 'eye') { ctx.beginPath(); ctx.ellipse(cx, top - s * 0.12, s * 0.26, s * 0.15, 0, 0, TAU); ctx.fillStyle = '#fff'; ctx.fill(); ctx.stroke(); ctx.fillStyle = d.col; C(Math.cos(ang) * 0.08, -0.12 + Math.sin(ang) * 0.05, 0.09); ctx.fillStyle = '#2a1010'; ctx.beginPath(); ctx.arc(cx + Math.cos(ang) * s * 0.1, top - s * 0.12 + Math.sin(ang) * s * 0.06, s * 0.04, 0, TAU); ctx.fill(); }
+    else if (sh === 'spire' || sh === 'prism') { P([[0, -0.44], [0.14, -0.05], [0, 0.08], [-0.14, -0.05]]); if (sh === 'prism') { ctx.fillStyle = d.dark; P([[-0.24, -0.2], [-0.16, -0.05], [-0.26, 0]]); P([[0.24, -0.2], [0.16, -0.05], [0.26, 0]]); } ctx.fillStyle = hl; P([[0, -0.38], [0.05, -0.1], [-0.03, -0.1]]); }
+    else if (sh === 'mirror') { ctx.save(); ctx.translate(cx, top - s * 0.1); ctx.rotate(ang); ctx.beginPath(); ctx.ellipse(0, 0, s * 0.1, s * 0.24, 0, 0, TAU); ctx.fill(); ctx.stroke(); ctx.restore(); ctx.fillStyle = '#fff6c0'; C(0, -0.1, 0.05); }
+    else if (sh === 'meteor' || sh === 'dragon') { C(0, -0.12, 0.2); ctx.fillStyle = d.dark; for (let k = 0; k < 5; k++) { const a = now * 2 + k * TAU / 5; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * s * 0.2, top - s * 0.12 + Math.sin(a) * s * 0.2, s * 0.045, 0, TAU); ctx.fill(); } if (sh === 'dragon') { ctx.fillStyle = '#ffd25a'; P([[-0.12, -0.28], [-0.2, -0.44], [-0.04, -0.3]]); P([[0.12, -0.28], [0.2, -0.44], [0.04, -0.3]]); ctx.fillStyle = '#2a0a10'; C(-0.07, -0.14, 0.03); C(0.07, -0.14, 0.03); } }
+    else if (sh === 'brazier') { ctx.fillStyle = d.dark; P([[-0.22, -0.1], [0.22, -0.1], [0.14, 0.06], [-0.14, 0.06]]); ctx.fillStyle = d.col; const f = Math.sin(now * 12) * 0.03; P([[-0.15, -0.1], [-0.08, -0.32 - f], [0, -0.22], [0.06, -0.4 + f], [0.15, -0.1]]); ctx.fillStyle = '#ffe070'; P([[-0.06, -0.1], [0, -0.26 - f], [0.06, -0.1]]); }
+    else if (sh === 'drum') { rr(cx - s * 0.24, top - s * 0.26, s * 0.48, s * 0.3, s * 0.08); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#f4ecff'; ctx.beginPath(); ctx.ellipse(cx, top - s * 0.26, s * 0.24, s * 0.08 * (1 + anim * 0.3), 0, 0, TAU); ctx.fill(); ctx.stroke(); }
+    else if (sh === 'star') { ctx.save(); ctx.translate(cx, top - s * 0.14); ctx.rotate(now); ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5, r = i % 2 ? s * 0.1 : s * 0.25; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
+    else if (sh === 'bow') { ctx.save(); ctx.translate(cx, top - s * 0.1); ctx.rotate(ang); ctx.lineWidth = s * 0.06; ctx.strokeStyle = d.dark; ctx.beginPath(); ctx.arc(-s * 0.05, 0, s * 0.24, -1.2, 1.2); ctx.stroke(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.moveTo(-s * 0.05 + Math.cos(1.2) * s * 0.24, -Math.sin(1.2) * s * 0.24); ctx.lineTo(-s * 0.05 - anim * s * 0.08, 0); ctx.lineTo(-s * 0.05 + Math.cos(1.2) * s * 0.24, Math.sin(1.2) * s * 0.24); ctx.stroke(); ctx.restore(); ctx.fillStyle = d.col; C(0, -0.1, 0.06); }
+    else C(0, -0.12, 0.18);
+  }
   function drawTowerShape(type, cx, cy, s, lv, ang, anim, over) {
     const d = TT[type];
     // base
@@ -535,17 +621,17 @@
     } else if (type === 'frost') {
       ctx.save(); ctx.translate(cx, top); ctx.rotate(performance.now() / 900);
       ctx.beginPath(); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, r = i % 2 ? s * 0.12 : s * 0.28; i ? ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r) : ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
-    } else {
+    } else if (type === 'beam') {
       ctx.beginPath(); ctx.moveTo(cx, top - s * 0.34); ctx.lineTo(cx + s * 0.2, top); ctx.lineTo(cx, top + s * 0.14); ctx.lineTo(cx - s * 0.2, top); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.beginPath(); ctx.moveTo(cx, top - s * 0.28); ctx.lineTo(cx + s * 0.07, top - s * 0.05); ctx.lineTo(cx - s * 0.05, top - s * 0.05); ctx.fill();
-    }
+    } else drawShape2(d, cx, top, s, ang, anim);
   }
 
   function drawEnemy(e, T) {
     const [sx, sy] = toScreen(e.x, e.y), r = e.d.r * T, b = Math.sin(e.wob) * r * 0.08;
     ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(sx, sy + r * 0.8, r * 0.9, r * 0.3, 0, 0, TAU); ctx.fill();
     ctx.globalAlpha = e.type === 'ghost' ? 0.75 : 1;
-    ctx.fillStyle = e.flash > 0 ? '#fff' : e.slow > 0 ? '#a8e6ff' : e.d.col;
+    ctx.fillStyle = e.flash > 0 ? '#fff' : e.poisonT > 0 ? '#b8f07a' : e.slow > 0 ? '#a8e6ff' : e.d.col;
     ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = Math.max(1.2, r * 0.12);
     ctx.beginPath();
     if (e.type === 'brute' || e.type === 'boss') { rr(sx - r, sy - r + b, r * 2, r * 1.9, r * 0.45); }
@@ -601,7 +687,7 @@
     // selection
     if (sel) {
       const x = sel.kind === 'tile' ? sel.x : sel.t.x, y = sel.kind === 'tile' ? sel.y : sel.t.y;
-      if (sel.kind === 'tower') { const t = sel.t, r = TT[t.type].range * (1 + (t.lv - 1) * 0.12) * T; ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(bx + (x + 0.5) * T, by + (y + 0.5) * T, r, 0, TAU); ctx.fill(); ctx.stroke(); }
+      if (sel.kind === 'tower') { const t = sel.t, r = trange(t) * T; ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(bx + (x + 0.5) * T, by + (y + 0.5) * T, r, 0, TAU); ctx.fill(); ctx.stroke(); }
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; rr(bx + x * T + 2, by + y * T + 2, T - 4, T - 4, 6); ctx.stroke();
     }
     // build hint
@@ -610,25 +696,26 @@
       for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (canBuild(x, y)) { let near = false; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (G.path.tiles.has((x + dx) + ',' + (y + dy))) near = true; if (near && (x + y) % 3 === 0) { rr(bx + x * T + T * 0.3, by + y * T + T * 0.3, T * 0.4, T * 0.4, T * 0.1); ctx.fill(); } }
     }
     // frost pulses
-    for (const t of G.towers) if (t.type === 'frost' && t.pulse > 0) { const r = TT.frost.range * (1 + (t.lv - 1) * 0.12) * T * (1 - t.pulse * 0.6); ctx.strokeStyle = `rgba(160,235,255,${t.pulse})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(bx + (t.x + 0.5) * T, by + (t.y + 0.5) * T, r, 0, TAU); ctx.stroke(); }
+    for (const t of G.towers) if (TT[t.type].kind === 'pulse' && t.pulse > 0) { const r = trange(t) * T * (1 - t.pulse * 0.6); ctx.globalAlpha = t.pulse; ctx.strokeStyle = TT[t.type].col; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(bx + (t.x + 0.5) * T, by + (t.y + 0.5) * T, r, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; }
     // enemies sorted by y
     const es = enemies.slice().sort((a, b) => a.y - b.y);
     for (const e of es) if (e.dist > -0.1) drawEnemy(e, T);
     // towers
     for (const t of G.towers) drawTowerShape(t.type, bx + (t.x + 0.5) * T, by + (t.y + 0.5) * T, T, t.lv, t.ang, t.anim, t.over);
     // beams
-    for (const t of G.towers) if (t.type === 'beam' && t.tgt && !t.tgt.dead) {
+    for (const t of G.towers) if (TT[t.type].kind === 'beam' && t.tgt && !t.tgt.dead) {
       const [ex, ey] = toScreen(t.tgt.x, t.tgt.y), sx = bx + (t.x + 0.5) * T, sy = by + (t.y + 0.5) * T - T * 0.3;
-      ctx.strokeStyle = `rgba(201,139,255,${0.5 + t.ramp * 0.15})`; ctx.lineWidth = T * 0.06 * t.ramp; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
-      ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1, T * 0.025 * t.ramp); ctx.stroke();
+      ctx.globalAlpha = Math.min(1, 0.5 + t.ramp * 0.15); ctx.strokeStyle = TT[t.type].col; ctx.lineWidth = T * 0.06 * t.ramp; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+      ctx.globalAlpha = 1; ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1, T * 0.025 * t.ramp); ctx.stroke();
     }
     // shots
-    for (const s of shots) { const [sx, sy] = toScreen(s.x, s.y); ctx.fillStyle = s.type === 'bolt' ? '#fff3b0' : '#3a2a20'; ctx.beginPath(); ctx.arc(sx, sy, T * (s.type === 'bolt' ? 0.07 : 0.11), 0, TAU); ctx.fill(); }
+    for (const s of shots) { const [sx, sy] = toScreen(s.x, s.y); ctx.fillStyle = s.type === 'bolt' ? '#fff3b0' : s.type === 'cannon' ? '#3a2a20' : TT[s.type].col; ctx.beginPath(); ctx.arc(sx, sy, T * (s.splash ? 0.1 + s.splash * 0.02 : 0.07), 0, TAU); ctx.fill(); if (s.type !== 'bolt' && s.type !== 'cannon') { ctx.strokeStyle = TT[s.type].dark; ctx.lineWidth = 1.5; ctx.stroke(); } }
     // particles
     for (const p of parts) {
       const [sx, sy] = toScreen(p.x, p.y);
       ctx.globalAlpha = p.life / p.max;
-      if (p.ring) { ctx.strokeStyle = p.col; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(sx, sy, p.r * T * (1.2 - p.life / p.max * 0.5), 0, TAU); ctx.stroke(); }
+      if (p.line) { const [x2, y2] = toScreen(p.x2, p.y2); ctx.strokeStyle = p.col; ctx.lineWidth = Math.max(2, T * 0.06); ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo((sx + x2) / 2 + (Math.random() - 0.5) * T * 0.3, (sy + y2) / 2 + (Math.random() - 0.5) * T * 0.3); ctx.lineTo(x2, y2); ctx.stroke(); }
+      else if (p.ring) { ctx.strokeStyle = p.col; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(sx, sy, p.r * T * (1.2 - p.life / p.max * 0.5), 0, TAU); ctx.stroke(); }
       else { ctx.fillStyle = p.col; const z = p.sz * T; ctx.fillRect(sx - z / 2, sy - z / 2, z, z); }
     }
     ctx.globalAlpha = 1;
@@ -694,9 +781,9 @@
     const tileSel = sel && sel.kind === 'tile';
     font(fs * 1.0, 800); ctx.textAlign = 'left'; ctx.fillStyle = tileSel ? '#fff' : 'rgba(255,255,255,0.7)';
     ctx.fillText(tileSel ? 'Build here:' : 'Tap a grass tile to build', ax + 4, ay + fs * 0.8);
-    const cols = L.portrait ? 2 : 1, rows = L.portrait ? 2 : 4, gap = 6;
-    const cw = (aw - gap * (cols - 1)) / cols, chh = Math.min((ah - fs * 1.8 - gap * (rows - 1)) / rows, L.portrait ? 84 : 74);
-    TKEYS.forEach((k, i) => {
+    const TL = G.team, cols = L.portrait || TL.length > 4 ? 2 : 1, rows = Math.ceil(TL.length / cols), gap = 6;
+    const cw = (aw - gap * (cols - 1)) / cols, chh = Math.min((ah - fs * 1.8 - gap * (rows - 1)) / rows, L.portrait ? 84 : 74), compact = cw < chh * 2.6;
+    TL.forEach((k, i) => {
       const d = TT[k], cx = ax + (i % cols) * (cw + gap), cy = ay + fs * 1.8 + Math.floor(i / cols) * (chh + gap);
       const cost = towerCost(k), off = !tileSel || G.gold < cost;
       buttons.push({ x: cx, y: cy, w: cw, h: chh, fn: () => build(k), off });
@@ -707,7 +794,7 @@
       const tx = cx + chh * 0.95, tw = cw - chh * 0.95 - 6;
       ctx.textAlign = 'left'; let f1 = Math.min(fs * 1.0, chh * 0.26); font(f1, 800); while (ctx.measureText(d.name).width > tw && f1 > 8) { f1 *= 0.92; font(f1, 800); }
       ctx.fillStyle = '#fff'; ctx.fillText(d.name, tx, cy + chh * 0.33);
-      const line2 = '● ' + cost + (L.portrait ? '' : '   ' + d.desc);
+      const line2 = '● ' + cost + (L.portrait || compact ? '' : '   ' + d.desc);
       let f2 = Math.min(fs * 0.95, chh * 0.24); font(f2, 800); while (ctx.measureText(line2).width > tw && f2 > 8) { f2 *= 0.92; font(f2, 800); }
       ctx.fillStyle = '#ffd25a'; ctx.fillText(line2, tx, cy + chh * 0.68);
       if (L.portrait) { /* desc omitted for space */ }
@@ -750,7 +837,7 @@
     for (let k = 0; k < n; k++) {
       const L = Wd.from + k, x = gx0 + (k % cols) * (cell + 8), y = gtop + Math.floor(k / cols) * (cell + 8);
       const open = L <= prog.unl, st = prog.lv[L] || 0, boss = L % 10 === 0 || L === LV_MAX, cur = L === prog.unl;
-      buttons.push({ x, y, w: cell, h: cell, fn: () => startMap(L), off: !open });
+      buttons.push({ x, y, w: cell, h: cell, fn: () => goLevel(L), off: !open });
       rr(x, y + 3, cell, cell, cell * 0.22); ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fill();
       rr(x, y, cell, cell, cell * 0.22); ctx.fillStyle = open ? (boss ? '#7a2a3a' : th.g1) : '#1b2a21'; ctx.fill();
       ctx.strokeStyle = cur ? `rgba(255,230,120,${0.6 + Math.sin(t * 5) * 0.4})` : open ? th.p1 : 'rgba(255,255,255,0.1)'; ctx.lineWidth = cur ? 3 : 2; ctx.stroke();
@@ -763,12 +850,13 @@
     // gems + workshop + daily gift
     const gh = Math.max(36, U * 7); rr(10, 10, gh * 2.6, gh, gh / 2); ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fill(); gemIcon(10 + gh * 0.5, 10 + gh / 2, gh * 0.3);
     font(gh * 0.45, 900); ctx.fillStyle = '#bff2ff'; ctx.textAlign = 'left'; ctx.fillText(String(prog.gems), 10 + gh * 0.95, 10 + gh / 2 + 1);
-    const yb = H - gh * 1.15 - 26, bw2 = Math.min(200, (W - 40) / 2);
-    button('WORKSHOP', W / 2 - bw2 - 6, yb, bw2, gh * 1.15, () => { setMode('workshop'); }, { col: '#7cf06b', dark: '#2f8f3a', fs: 0.38 });
-    if (wsAny()) { ctx.fillStyle = '#ff4d6d'; ctx.beginPath(); ctx.arc(W / 2 - 10, yb + 4, 7, 0, TAU); ctx.fill(); }
-    if (!prog.daily.claimed) button('🎁 DAILY GIFT', W / 2 + 6, yb, bw2, gh * 1.15, () => { prog.daily.claimed = true; prog.gems += DAILY_GEMS; saveProg(); Sound.win(); note('+' + DAILY_GEMS + ' gems! Come back tomorrow'); }, { col: '#ff9ad0', dark: '#9a2a6a', fs: 0.36 });
-    else if (!prog.daily.doubled && adBtn('▶ Gift +' + DAILY_GEMS, W / 2 + 6, yb, bw2, gh * 1.15, 'daily_x2', () => { prog.daily.doubled = true; prog.gems += DAILY_GEMS; saveProg(); Sound.win(); note('+' + DAILY_GEMS + ' more gems!'); }, { fs: 0.36 })) {}
-    else { font(gh * 0.36, 700); ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.textAlign = 'center'; ctx.fillText('Gift tomorrow!', W / 2 + 6 + bw2 / 2, yb + gh * 0.58); }
+    const yb = H - gh * 1.15 - 26, bw2 = Math.min(180, (W - 44) / 3);
+    button('WORKSHOP', W / 2 - bw2 * 1.5 - 8, yb, bw2, gh * 1.15, () => { setMode('workshop'); }, { col: '#7cf06b', dark: '#2f8f3a', fs: 0.36 });
+    if (wsAny()) { ctx.fillStyle = '#ff4d6d'; ctx.beginPath(); ctx.arc(W / 2 - bw2 / 2 - 12, yb + 4, 7, 0, TAU); ctx.fill(); }
+    button('TOWERS', W / 2 - bw2 / 2, yb, bw2, gh * 1.15, () => { setMode('towers'); }, { col: '#7be0ff', dark: '#1d6c88', fs: 0.36 });
+    if (!prog.daily.claimed) button('🎁 GIFT', W / 2 + bw2 / 2 + 8, yb, bw2, gh * 1.15, () => { prog.daily.claimed = true; prog.gems += DAILY_GEMS; saveProg(); Sound.win(); note('+' + DAILY_GEMS + ' gems! Come back tomorrow'); }, { col: '#ff9ad0', dark: '#9a2a6a', fs: 0.36 });
+    else if (!prog.daily.doubled && adBtn('▶ Gift +' + DAILY_GEMS, W / 2 + bw2 / 2 + 8, yb, bw2, gh * 1.15, 'daily_x2', () => { prog.daily.doubled = true; prog.gems += DAILY_GEMS; saveProg(); Sound.win(); note('+' + DAILY_GEMS + ' more gems!'); }, { fs: 0.36 })) {}
+    else { font(gh * 0.36, 700); ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.textAlign = 'center'; ctx.fillText('Gift tomorrow!', W / 2 + bw2 + 8, yb + gh * 0.58); }
     font(Math.max(12, U * 2.2), 600); ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.textAlign = 'center';
     const total = prog.lv.reduce((a, b) => a + (b || 0), 0);
     ctx.fillText('★ ' + total + ' / ' + LV_MAX * 3, W / 2, H - 10);
@@ -796,12 +884,77 @@
     const fw = Math.min(w - 40, 280);
     if (!adBtn('▶ Free +25 gems', W / 2 - fw / 2, y + h - 52, fw, 40, 'free_gems', () => { prog.gems += 25; saveProg(); Sound.win(); note('+25 gems!'); }, { showCd: true })) { if (!(Ads.cooldownLeft('free_gems') > 0)) { font(13, 700); ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillText('Win maps to earn gems', W / 2, y + h - 32); } }
   }
+  // ---------- Tower cards (team picker + collection) ----------
+  function cardGrid(x, y, w, h, onTap, isSel) {
+    const n = ALLT.length, cols = Math.max(4, Math.min(8, Math.floor(w / 92))), rows = Math.ceil(n / cols), gap = 6;
+    const cw = (w - gap * (cols - 1)) / cols, ch = Math.min((h - gap * (rows - 1)) / rows, cw * 1.25);
+    ALLT.forEach((k, i) => {
+      const d = TT[k], cx = x + (i % cols) * (cw + gap), cy = y + Math.floor(i / cols) * (ch + gap), open = tUnlocked(k), on = isSel(k);
+      buttons.push({ x: cx, y: cy, w: cw, h: ch, fn: () => onTap(k) });
+      rr(cx, cy, cw, ch, 10); ctx.fillStyle = on ? 'rgba(124,240,107,0.28)' : open ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.3)'; ctx.fill();
+      ctx.strokeStyle = on ? '#7cf06b' : open ? d.col : 'rgba(255,255,255,0.12)'; ctx.lineWidth = on ? 3 : 1.5; ctx.stroke();
+      ctx.globalAlpha = open ? 1 : 0.35; drawTowerShape(k, cx + cw / 2, cy + ch * 0.44, Math.min(cw, ch) * 0.6, 1, -Math.PI / 2, 0, 0); ctx.globalAlpha = 1;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      let fz = Math.min(12, ch * 0.13); font(fz, 800); const nm = open ? d.name : '🔒 Lv ' + d.unlock; while (ctx.measureText(nm).width > cw - 6 && fz > 7) { fz *= 0.92; font(fz, 800); }
+      ctx.fillStyle = open ? '#fff' : 'rgba(255,255,255,0.45)'; ctx.fillText(nm, cx + cw / 2, cy + ch * 0.84);
+      if (open) { font(Math.min(11, ch * 0.12), 800); ctx.fillStyle = '#ffd25a'; ctx.textAlign = 'left'; ctx.fillText('★' + cardLv(k), cx + 5, cy + ch * 0.11); ctx.textAlign = 'right'; ctx.fillText('●' + towerCost(k), cx + cw - 5, cy + ch * 0.11); ctx.textAlign = 'center'; }
+      if (on) { font(ch * 0.2, 900); ctx.fillStyle = '#7cf06b'; ctx.fillText('✓', cx + cw - 12, cy + ch * 0.6); }
+    });
+    return rows * (ch + gap);
+  }
+  function enemyTypes(L) { const m = levelDef(L), set = new Set(); for (let n = 1; n <= m.WV; n++) { let eff = Math.max(1, Math.round(n * m.F / m.WV)); if (eff % 10 === 0) eff--; waveDef(eff).forEach(g => set.add(g.type)); } if (m.boss) set.add('boss'); return [...set]; }
+  function renderTeam() {
+    renderMenu(); buttons = [];
+    const w = Math.min(W - 16, 760), h = H - 16, { x, y } = overlay(w, h);
+    const tm = prog.team, n = slotsFor();
+    let fz = Math.min(22, w * 0.05); font(fz, 900); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ffd25a';
+    const title = 'Level ' + pendingL + ': pick towers ' + tm.length + '/' + n; while (ctx.measureText(title).width > w - 110 && fz > 10) { fz *= 0.92; font(fz, 900); }
+    ctx.fillText(title, W / 2, y + 24);
+    button('✕', x + w - 46, y + 6, 38, 36, () => setMode('menu'), { col: '#4b5f53', dark: '#2a3a31', tc: '#fff', fs: 0.5 });
+    const et = enemyTypes(pendingL), names = { walker: 'Walkers', runner: 'Runners', brute: 'Armored', swarm: 'Swarms', ghost: 'Ghosts', boss: 'BOSS' };
+    let f2 = 13; font(f2, 700); const mt = 'Monsters: ' + et.map(k => names[k] || k).join(' • '); while (ctx.measureText(mt).width > w - 20 && f2 > 8) { f2 *= 0.92; font(f2, 700); }
+    ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.fillText(mt, W / 2, y + 50);
+    const gh = cardGrid(x + 10, y + 66, w - 20, h - 66 - 110, (k) => {
+      if (!tUnlocked(k)) { note('Opens at level ' + TT[k].unlock); return; }
+      const i = tm.indexOf(k); if (i >= 0) tm.splice(i, 1); else if (tm.length < n) tm.push(k); else { note('Team is full: tap a tower to remove it'); return; } saveProg();
+    }, (k) => tm.includes(k) || k === trialT);
+    const by = y + 66 + gh + 8, bw = Math.min(200, (w - 40) / 3), bh = 46;
+    button('BEST TEAM', W / 2 - bw * 1.5 - 10, by, bw, bh, () => { prog.team = bestTeam(); saveProg(); }, { col: '#7be0ff', dark: '#1d6c88', fs: 0.34 });
+    button('START ▶', W / 2 - bw / 2, by, bw, bh, () => { if (!tm.length) { note('Pick at least one tower'); return; } startMap(pendingL); }, { col: '#7cf06b', dark: '#2f8f3a', fs: 0.42, off: !tm.length });
+    const nextLocked = ALLT.filter(k => !tUnlocked(k)).sort((a, b) => TT[a].unlock - TT[b].unlock)[0];
+    if (nextLocked && !trialT) adBtn('▶ Try ' + TT[nextLocked].name, W / 2 + bw / 2 + 10, by, bw, bh, 'try_tower', () => { trialT = nextLocked; note(TT[nextLocked].name + ' joins this level!'); }, { fs: 0.3 });
+    else if (trialT) { font(13, 800); ctx.fillStyle = '#b48cff'; ctx.fillText('+ ' + TT[trialT].name, W / 2 + bw + 10, by + bh / 2); }
+    const rec = bestTeam(); let f3 = 12; font(f3, 700); const rt = 'Recommended: ' + rec.map(k => TT[k].name).join(', '); while (ctx.measureText(rt).width > w - 20 && f3 > 7) { f3 *= 0.92; font(f3, 700); }
+    ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillText(rt, W / 2, Math.min(y + h - 14, by + bh + 22));
+  }
+  function renderTowers() {
+    renderMenu(); buttons = [];
+    const w = Math.min(W - 16, 760), h = H - 16, { x, y } = overlay(w, h);
+    font(Math.min(26, w * 0.06), 900); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#7be0ff'; ctx.fillText('TOWERS', W / 2, y + 24);
+    gemIcon(x + 24, y + 24, 10); font(17, 900); ctx.textAlign = 'left'; ctx.fillStyle = '#bff2ff'; ctx.fillText(String(prog.gems), x + 40, y + 25);
+    button('✕', x + w - 46, y + 6, 38, 36, () => setMode('menu'), { col: '#4b5f53', dark: '#2a3a31', tc: '#fff', fs: 0.5 });
+    const dh = 150, gh = cardGrid(x + 10, y + 50, w - 20, h - 50 - dh - 10, (k) => { towSel = k; }, (k) => k === towSel);
+    const d = TT[towSel], open = tUnlocked(towSel), lv = cardLv(towSel), dy = y + 50 + gh + 6, mul = cardMul(towSel);
+    rr(x + 10, dy, w - 20, dh - 6, 12); ctx.fillStyle = 'rgba(255,255,255,0.07)'; ctx.fill();
+    drawTowerShape(towSel, x + 52, dy + 62, 64, 1, -Math.PI / 2, 0, 0);
+    ctx.textAlign = 'left'; font(18, 900); ctx.fillStyle = d.col; ctx.fillText(d.name + (open ? '  ★' + lv : ''), x + 96, dy + 20);
+    font(12.5, 700); ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.fillText(d.desc, x + 96, dy + 41);
+    const st = d.kind === 'gold' ? '+' + Math.round(d.income * mul) + ' gold per wave' : 'Dmg ' + Math.round(d.dmg * mul) + (d.kind === 'beam' ? '/s' : '') + ' • Range ' + (d.range * (1 + 0.03 * (lv - 1))).toFixed(1) + (d.rate ? ' • ' + d.rate + ' s' : '');
+    ctx.fillText(st, x + 96, dy + 60);
+    if (!open) { ctx.fillStyle = '#ffd25a'; ctx.fillText('Opens at level ' + d.unlock, x + 96, dy + 92); return; }
+    const bw = Math.min(180, (w - 116) / 2), bh = 40;
+    if (lv < CARD_MAX) { const c = cardCost(towSel); button('★' + (lv + 1) + ' for ' + c + ' gems', x + 96, dy + 80, bw, bh, () => { if (prog.gems < c) { Sound.deny(); note('Need more gems!'); return; } prog.gems -= c; prog.cards[towSel] = lv + 1; saveProg(); Sound.upgrade(); }, { off: prog.gems < c, col: '#7be0ff', dark: '#1d6c88', fs: 0.4 });
+      adBtn('▶ Free ★' + (lv + 1), x + 104 + bw, dy + 80, bw, bh, 'free_card', () => { prog.cards[towSel] = Math.min(CARD_MAX, cardLv(towSel) + 1); saveProg(); Sound.upgrade(); note(d.name + ' ★' + cardLv(towSel)); }, { showCd: true }); }
+    else { font(16, 900); ctx.fillStyle = '#7cf06b'; ctx.fillText('MAX ★' + CARD_MAX, x + 96, dy + 100); }
+  }
   function drawMsg() { if (!msg) return; ctx.globalAlpha = Math.min(1, msg.t * 2); font(17, 800); const tw = ctx.measureText(msg.text).width + 40; rr(W / 2 - tw / 2, H * 0.12, tw, 40, 20); ctx.fillStyle = 'rgba(10,20,14,0.9)'; ctx.fill(); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(msg.text, W / 2, H * 0.12 + 20); ctx.globalAlpha = 1; }
   function render() {
     buttons = [];
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     if (mode === 'menu') { renderMenu(); drawMsg(); return; }
     if (mode === 'workshop') { renderWorkshop(); drawMsg(); return; }
+    if (mode === 'team') { renderTeam(); drawMsg(); return; }
+    if (mode === 'towers') { renderTowers(); drawMsg(); return; }
     ctx.fillStyle = '#16241c'; ctx.fillRect(0, 0, W, H);
     drawBoard(); drawTopBar(); drawPanel();
     // floats
@@ -837,7 +990,7 @@
       if (!G.won && !G.revived && adBtn('▶ Second chance (+10 ♥)', (W - bw) / 2, by, bw, bh, 'second_chance', () => { G.revived = true; G.lives = 10; for (const e of enemies) if (e.dist > G.path.len * 0.6) e.dead = true; setMode('play'); note('Hold the crystal!'); })) by += bh + h * 0.03;
       else if (G.gems > 0 && !G.gemsDoubled && adBtn('▶ x2 gems (+' + G.gems + ')', (W - bw) / 2, by, bw, bh, 'gems_x2', () => { G.gemsDoubled = true; prog.gems += G.gems; saveProg(); Sound.win(); })) by += bh + h * 0.03;
       const hasNext = G.won && G.mi < LV_MAX;
-      if (hasNext) button('NEXT LEVEL ▶', (W - bw) / 2, by, bw, bh, () => { const i = G.mi + 1; Ads.interstitial('between_levels').then(() => startMap(i)); });
+      if (hasNext) button('NEXT LEVEL ▶', (W - bw) / 2, by, bw, bh, () => { const i = G.mi + 1; Ads.interstitial('between_levels').then(() => goLevel(i)); });
       else button(G.won ? 'PLAY AGAIN' : 'TRY AGAIN', (W - bw) / 2, by, bw, bh, () => { const i = G.mi; Ads.interstitial('between_levels').then(() => startMap(i)); });
       button('LEVELS', (W - bw) / 2, by + bh + h * 0.03, bw, bh, () => setMode('menu'), { col: '#4b5f53', dark: '#2a3a31', tc: '#fff', fs: 0.38 });
     }
@@ -857,5 +1010,5 @@
   }
   requestAnimationFrame((t) => { tPrev = t; frame(t); Platform.loadingStop(); });
 
-  window.__gg = { prog, WS, wsLv, setMode, Ads, get mode() { return mode; }, get G() { return G; }, startMap, nextWave, build, upgrade, overcharge, enemies, prog, select: (x, y) => { sel = { kind: 'tile', x, y }; }, selT: (t) => { sel = { kind: 'tower', t }; }, canBuild };
+  window.__gg = { prog, WS, wsLv, setMode, Ads, TT, ALLT, goLevel, bestTeam, cardLv, get trialT() { return trialT; }, get mode() { return mode; }, get G() { return G; }, startMap, nextWave, build, upgrade, overcharge, enemies, prog, select: (x, y) => { sel = { kind: 'tile', x, y }; }, selT: (t) => { sel = { kind: 'tower', t }; }, canBuild };
 })();
