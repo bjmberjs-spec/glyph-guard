@@ -701,6 +701,7 @@
 
   function drawEnemy(e, T) {
     const [sx, sy] = toScreen(e.x, e.y), r = e.d.r * T, b = Math.sin(e.wob) * r * 0.08;
+    if (A3) { if (e.hp < e.max) { const w = Math.max(r * 2, T * 0.5), yy = sy - r * 2.1 - T * 0.12; ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(sx - w / 2, yy, w, Math.max(3, T * 0.07)); ctx.fillStyle = e.hp / e.max < 0.3 ? '#ff4d6d' : '#7cf06b'; ctx.fillRect(sx - w / 2, yy, w * Math.max(0, e.hp / e.max), Math.max(3, T * 0.07)); } return; }
     ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(sx, sy + r * 0.8, r * 0.9, r * 0.3, 0, 0, TAU); ctx.fill();
     ctx.globalAlpha = e.type === 'ghost' ? 0.75 : e.d.blink && !e.vis ? 0.18 : 1;
     if (e.d.fly) { const fl = Math.sin(e.wob * 2) * r * 0.5; ctx.fillStyle = 'rgba(255,255,255,0.75)'; for (const k of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sx + k * r * 1.05, sy - r * 0.2 + b - fl * 0.3, r * 0.7, r * 0.35 + Math.abs(fl) * 0.3, k * 0.5, 0, TAU); ctx.fill(); } }
@@ -733,9 +734,9 @@
 
   function drawBoard() {
     const { bx, by, B, T } = L, th = THEMES[G.wi % THEMES.length];
-    ctx.fillStyle = th.edge; rr(bx - 4, by - 4, B + 8, B + 8, 10); ctx.fill();
+    if (!A3) { ctx.fillStyle = th.edge; rr(bx - 4, by - 4, B + 8, B + 8, 10); ctx.fill(); }
     ctx.save(); rr(bx, by, B, B, 8); ctx.clip();
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    if (!A3) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const path = G.path.tiles.has(x + ',' + y);
       ctx.fillStyle = path ? ((x + y) % 2 ? th.p1 : th.p2) : ((x + y) % 2 ? th.g1 : th.g2);
       ctx.fillRect(bx + x * T, by + y * T, T + 0.5, T + 0.5);
@@ -746,13 +747,14 @@
     ctx.stroke();
     ctx.setLineDash([T * 0.12, T * 0.3]); ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = T * 0.05; ctx.lineDashOffset = -G.t * T * 0.8; ctx.stroke(); ctx.setLineDash([]);
     // deco
-    for (const d of G.deco) {
+    if (!A3) for (const d of G.deco) {
       const [sx, sy] = toScreen(d.x, d.y), s = T * 0.22 * d.s;
       if (towerAt(Math.floor(d.x), Math.floor(d.y))) continue;
       if (d.k === 0) { ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.beginPath(); ctx.arc(sx, sy, s, 0, TAU); ctx.fill(); ctx.fillStyle = G.wi === 3 ? '#e9f3f9' : G.wi === 5 ? '#ffffff' : G.wi === 4 ? '#3a3256' : '#2f6b3a'; ctx.beginPath(); ctx.arc(sx - s * 0.2, sy - s * 0.2, s * 0.9, 0, TAU); ctx.fill(); }
       else if (d.k === 1) { ctx.fillStyle = '#8c8f98'; ctx.beginPath(); ctx.ellipse(sx, sy, s * 0.8, s * 0.55, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#a7aab3'; ctx.beginPath(); ctx.ellipse(sx - s * 0.15, sy - s * 0.12, s * 0.45, s * 0.3, 0, 0, TAU); ctx.fill(); }
       else { ctx.fillStyle = ['#ff8fb3', '#ffd25a', '#fff'][Math.floor(d.x * 7) % 3]; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(sx + Math.cos(i * 2.1) * s * 0.5, sy + Math.sin(i * 2.1) * s * 0.5, s * 0.22, 0, TAU); ctx.fill(); } }
     }
+    if (!A3) {
     // crystal base
     const end = G.path.pts[G.path.pts.length - 1];
     let [cx, cy] = toScreen(clamp(end.x, 0.5, N - 0.5), clamp(end.y, 0.5, N - 0.5));
@@ -763,6 +765,7 @@
     // spawn portal
     const st = G.path.pts[0]; const [px, py] = toScreen(clamp(st.x, 0.3, N - 0.3), clamp(st.y, 0.3, N - 0.3));
     ctx.strokeStyle = '#c98bff'; ctx.lineWidth = T * 0.08; ctx.beginPath(); ctx.arc(px, py, T * 0.32 + Math.sin(G.t * 4) * T * 0.04, 0, TAU); ctx.stroke();
+    }
     // selection
     if (sel) {
       const x = sel.kind === 'tile' ? sel.x : sel.t.x, y = sel.kind === 'tile' ? sel.y : sel.t.y;
@@ -780,7 +783,7 @@
     const es = enemies.slice().sort((a, b) => a.y - b.y);
     for (const e of es) if (e.dist > -0.1) drawEnemy(e, T);
     // towers
-    for (const t of G.towers) drawTowerShape(t.type, bx + (t.x + 0.5) * T, by + (t.y + 0.5) * T, T, t.lv, t.ang, t.anim, t.over);
+    if (!A3) for (const t of G.towers) drawTowerShape(t.type, bx + (t.x + 0.5) * T, by + (t.y + 0.5) * T, T, t.lv, t.ang, t.anim, t.over);
     // beams
     for (const t of G.towers) if (TT[t.type].kind === 'beam' && t.tgt && !t.tgt.dead) {
       const [ex, ey] = toScreen(t.tgt.x, t.tgt.y), sx = bx + (t.x + 0.5) * T, sy = by + (t.y + 0.5) * T - T * 0.3;
@@ -1027,14 +1030,19 @@
     else { font(16, 900); ctx.fillStyle = '#7cf06b'; ctx.fillText('MAX ★' + CARD_MAX, x + 96, dy + 100); }
   }
   function drawMsg() { if (!msg) return; ctx.globalAlpha = Math.min(1, msg.t * 2); font(17, 800); const tw = ctx.measureText(msg.text).width + 40; rr(W / 2 - tw / 2, H * 0.12, tw, 40, 20); ctx.fillStyle = 'rgba(10,20,14,0.9)'; ctx.fill(); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(msg.text, W / 2, H * 0.12 + 20); ctx.globalAlpha = 1; }
+  let G3 = null, A3 = false;
+  function ensureG3() { if (G3 === null) { G3 = false; try { const c3 = document.getElementById('g3'); G3 = !!(c3 && window.Board3D && !/[?&]flat/.test(location.search) && window.Board3D.init(c3)); if (!G3 && c3) c3.style.display = 'none'; } catch (e) { G3 = false; } } return G3; }
   function render() {
     buttons = [];
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (mode !== 'play' && mode !== 'pause' && mode !== 'end' && G3 && window.Board3D) { window.Board3D.blank(); A3 = false; }
     if (mode === 'menu') { renderMenu(); drawMsg(); return; }
     if (mode === 'workshop') { renderWorkshop(); drawMsg(); return; }
     if (mode === 'team') { renderTeam(); drawMsg(); return; }
     if (mode === 'towers') { renderTowers(); drawMsg(); return; }
-    ctx.fillStyle = '#16241c'; ctx.fillRect(0, 0, W, H);
+    A3 = false;
+    if (ensureG3()) { ctx.clearRect(0, 0, W, H); try { A3 = !!window.Board3D.frame({ L, Gm: G, N, th: THEMES[G.wi % THEMES.length], TT, enemies, t: G.t, w: W, h: H, dpr: DPR }); } catch (e) { console.error(e); G3 = false; document.getElementById('g3').style.display = 'none'; } }
+    if (!A3) { ctx.fillStyle = '#16241c'; ctx.fillRect(0, 0, W, H); }
     drawBoard(); drawTopBar(); drawPanel();
     // floats
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1056,6 +1064,7 @@
       button('RESUME', (W - bw) / 2, y + h * 0.35, bw, bh, () => setMode('play'));
       button('RESTART', (W - bw) / 2, y + h * 0.56, bw, bh, () => startMap(G.mi), { col: '#4b5f53', dark: '#2a3a31', tc: '#fff', fs: 0.36 });
       button('LEVELS', (W - bw) / 2, y + h * 0.77, bw, bh, () => { setMode('menu'); }, { col: '#4b5f53', dark: '#2a3a31', tc: '#fff', fs: 0.36 });
+      if (G3 && window.Board3D) { const gl = { auto: 'AUTO', low: 'LOW', med: 'MID', high: 'HIGH' }[window.Board3D.gfx] || 'AUTO'; button('Graphics: ' + gl, W / 2 + w / 2 - 136, y + 8, 128, 30, () => { const Lq = ['auto', 'low', 'med', 'high']; window.Board3D.setQ(Lq[(Lq.indexOf(window.Board3D.gfx) + 1) % 4]); }, { col: '#5a8ad0', dark: '#1a3a6a', tc: '#fff', fs: 0.42 }); }
     }
     drawMsg();
     if (mode === 'end') {
